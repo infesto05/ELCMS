@@ -166,9 +166,17 @@ BEGIN IMMEDIATE so configuration reads and the update are consistent; the
 admin course edit takes the same lock before checking whether the course is
 locked.
 
-**Verification status:** PENDING. Code not executed by the assistant. Record
-the discover result (expected 97 tests: 25 auth + 35 admin + 37 employee), the
-manual workflow, and Emma's enrollment row here.
+**Verification status:** VERIFIED on Windows. 97/97 unittest tests pass
+(25 auth + 35 admin + 37 employee), run twice (39.1s and 39.0s), via both
+`discover` and explicit module commands. Manual workflow: Emma Wilson started
+and completed learning for Workplace Safety Awareness (enrollment 12); status
+is learning_completed, completed_at NULL, due 2027-01-13. Counts unchanged:
+users 6, courses 5, enrollments 12, assessments 5, questions 25, results 0,
+certifications 0. No 5xx errors in the manual session.
+Note: Emma's password was reset directly in SQLite (hash via Werkzeug) and her
+name and department were corrected to "Emma Wilson" / "Operations", because
+the first login failed (most likely a typing mismatch at creation). No code
+defect found.
 
 **Known limitations**
 - Assessment configuration is still editable while an employee is in
