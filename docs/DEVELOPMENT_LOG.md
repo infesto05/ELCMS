@@ -81,3 +81,55 @@ progress, assessments, certification, analytics.
 representation, learning re-completion per renewal cycle, compliance status
 categories, compliance for courses without certificates, certificate
 eligibility definition, behaviour for courses without an assessment.
+
+## Architecture review after Phase 5
+Phase 5 approved. Six open decisions finalized (see PROJECT_SPEC.md,
+"Finalized decisions"). Planned, NOT implemented: `enrollments.renewal_started_at`
+(non-destructive migration in the renewal phase).
+
+## Phase 6: Administrator module
+**Created:** templates/admin/{_macros,employees,employee_form,courses,
+course_form,course_detail,assessments,assessment_form,question_form,
+assignments}.html; tests/test_admin.py.
+**Replaced:** routes/admin.py, templates/admin/dashboard.html,
+templates/base.html (admin sidebar links), static/js/main.js.
+**Appended:** static/css/style.css.
+
+**Routes (all @admin_required)**
+| Route | Methods |
+|---|---|
+| /admin/dashboard | GET |
+| /admin/employees, /admin/employees/add, /admin/employees/<id>/edit | GET; GET+POST; GET+POST |
+| /admin/courses, /admin/courses/add, /admin/courses/<id>, /admin/courses/<id>/edit | GET; GET+POST; GET; GET+POST |
+| /admin/assessments, /admin/assessments/<course_id> | GET; GET+POST |
+| /admin/assessments/<course_id>/questions/add | POST |
+| /admin/questions/<id>/edit, /admin/questions/<id>/delete | GET+POST; POST |
+| /admin/assignments | GET+POST |
+
+**Key rules:** server-side role/ownership checks; role fixed to employee on
+create; email trimmed, lower-cased, unique case-insensitively; password 8-128
+chars, hashed; admin accounts return 404 on employee routes; no deletion of
+accounts or courses; course/assessment locking rules in PROJECT_SPEC.md;
+assignment requires a ready course and a non-past ISO deadline; duplicates are
+blocked by a check and by the UNIQUE constraint.
+
+**Verification status:** VERIFIED on Windows. 60/60 unittest tests pass
+(25 auth + 35 admin, temporary databases, CSRF enabled). Manual demo done
+through the admin UI: Emma Wilson (Operations), Workplace Safety Awareness
+(compliance, certificate, 365 days), Workplace Safety Assessment (pass 70,
+5 MCQs), assigned to Emma with a deadline 30 days out. Final database counts:
+users 6, courses 5, enrollments 12, assessments 5, questions 25,
+results 0, certifications 0.
+Issues found and fixed: (1) VS Code CSS warning on a Jinja expression inside a
+style attribute, replaced by a <progress> element; (2) assessment_form.html
+saved incompletely, causing a blank page; re-saving the full file fixed it.
+
+**Known limitations**
+- Validation errors re-render the form with HTTP 400.
+- Titles are compared with SQLite lower(), which is ASCII-only.
+- Dashboard "recent assignments" is the latest 5; no pagination on lists.
+- Employees cannot be deactivated or deleted (out of scope).
+- A course with enrollments but no assessment can never gain one (rule from
+  the spec); only the non-certificate case can arise.
+- Only the 403 page is custom; 404/400/405 use default pages.
+- Bootstrap still loads from a CDN without SRI.

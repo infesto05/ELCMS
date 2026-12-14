@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "admin/_macros.html" import category_tag, readiness_tag %}
+{% block title %}{{ course.title }}{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">{{ course.title }}</h1>
+    <p class="page-subtitle">{{ course.description }}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="{{ url_for('admin.course_edit', course_id=course.id) }}">Edit course</a>
+    <a class="btn btn-ghost" href="{{ url_for('admin.assessment_configure', course_id=course.id) }}">Configure assessment</a>
+    <a class="btn btn-ghost" href="{{ url_for('admin.courses') }}">All courses</a>
+  </div>
+</div>
+
+{% if not course.ready %}
+  <div class="notice" role="note"><strong>Not ready for assignment.</strong> {{ course.not_ready_reason }}</div>
+{% endif %}
+{% if locked %}
+  <div class="notice" role="note">Content, category and certificate settings are locked because attempts or completed enrollments exist.</div>
+{% endif %}
+
+<section class="card profile-card" aria-label="Course configuration">
+  <dl class="profile-list">
+    <div><dt>Category</dt><dd>{{ category_tag(course.category) }}</dd></div>
+    <div><dt>Certificate</dt><dd>{% if course.certificate_enabled %}Enabled{% else %}Disabled{% endif %}</dd></div>
+    <div><dt>Validity</dt><dd>{% if not course.certificate_enabled %}Not applicable{% elif course.validity_days %}{{ course.validity_days }} days{% else %}Non-expiring{% endif %}</dd></div>
+    <div><dt>Assigned employees</dt><dd>{{ course.enrolled }}</dd></div>
+    <div><dt>Assessment</dt><dd>{% if course.assessment_id %}{{ course.assessment_title }} ({{ course.question_count }} questions, pass {{ course.passing_score }}%){% else %}Not configured{% endif %}</dd></div>
+    <div><dt>Assignment status</dt><dd>{{ readiness_tag(course) }}</dd></div>
+  </dl>
+</section>
+
+<h2 class="section-title">Learning content</h2>
+<section class="card"><div class="content-text">{{ content }}</div></section>
+{% endblock %}

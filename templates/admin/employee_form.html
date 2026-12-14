@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "admin/_macros.html" import text_field %}
+{% block title %}{{ "Add employee" if mode == "add" else "Edit employee" }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">{{ "Add employee" if mode == "add" else "Edit employee" }}</h1>
+  <p class="page-subtitle">Fields marked <span class="req">*</span> are required.</p>
+</div>
+
+{% if errors %}<div class="alert alert-danger" role="alert">Please correct the highlighted fields.</div>{% endif %}
+
+<form method="post" class="card form-card"
+      action="{{ url_for('admin.employee_add') if mode == 'add' else url_for('admin.employee_edit', employee_id=employee_id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ text_field("Full name", "name", values, errors, maxlength=100, autocomplete="off") }}
+  {{ text_field("Email address", "email", values, errors, type="email", maxlength=254, autocomplete="off") }}
+  {{ text_field("Department", "department", values, errors, maxlength=100) }}
+  {% if mode == "add" %}
+    {{ text_field("Initial password", "password", values, errors, type="password", maxlength=128, autocomplete="new-password", hint="8 to 128 characters.") }}
+    {{ text_field("Confirm password", "confirm_password", values, errors, type="password", maxlength=128, autocomplete="new-password") }}
+  {% else %}
+    {{ text_field("New password", "password", values, errors, type="password", required=false, maxlength=128, autocomplete="new-password", hint="Leave blank to keep the current password.") }}
+    {{ text_field("Confirm new password", "confirm_password", values, errors, type="password", required=false, maxlength=128, autocomplete="new-password") }}
+  {% endif %}
+  <div class="inline-actions">
+    <button type="submit" class="btn btn-primary">{{ "Create employee" if mode == "add" else "Save changes" }}</button>
+    <a class="btn btn-ghost" href="{{ url_for('admin.employees') }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

@@ -66,11 +66,39 @@ databases in Git.
   `results.total_questions` > 0; `correct_answers <= total_questions`.
 - No ON DELETE CASCADE anywhere: deleting referenced rows is blocked.
 
-## Open decisions (pending approval, not yet implemented)
-1. How renewal is represented given UNIQUE(user_id, course_id) on enrollments.
-2. How learning completion is re-required for a renewal cycle.
-3. Compliance status categories (proposed: compliant, at_risk, non_compliant,
-   not_applicable).
-4. Compliance for courses with certificate_enabled = 0.
-5. Definition of "eligible successful completion" for certificates.
-6. Behavior for courses without an assessment.
+## Finalized decisions (approved after Phase 5 architecture review)
+1. Renewal: reopen the existing enrollment; keep historical results and
+   certificates. PLANNED (not implemented): nullable `enrollments.renewal_started_at
+   DATETIME`, added by a non-destructive migration in the renewal phase, marks
+   the current renewal cycle. No duplicate active renewals. Renewal is open for
+   renewable certificates expiring within 30 days or already expired.
+2. Learning must be re-completed before the assessment in every renewal cycle.
+3. Compliance states: compliant, pending, at_risk, non_compliant, not_applicable.
+   - compliant: all assigned mandatory requirements satisfied.
+   - pending: mandatory training incomplete but within deadline or no deadline.
+   - at_risk: required certificate valid but expires within 30 days.
+   - non_compliant: mandatory deadline missed, or required certificate expired.
+   - not_applicable: no mandatory courses assigned.
+   Precedence across courses: non_compliant > at_risk > pending > compliant.
+   An existing valid certificate keeps satisfying its requirement during renewal.
+4. A mandatory course with certificate_enabled = 0 is satisfied by successful
+   training completion.
+5. Certificate eligibility: employee owns the enrollment; learning completed;
+   assessment belongs to the enrolled course; result passing; certification
+   enabled; no certificate yet for the current completion/renewal cycle.
+   Result, enrollment update and certificate are stored in one transaction.
+6. A course without an assessment may go straight to completed after learning
+   only if certification is disabled. A certificate-enabled course needs an
+   assessment with at least one valid MCQ before employees can use the
+   certification workflow.
+
+## Phase 6 implementation details
+- Course content, category and certificate settings lock once any assessment
+  result or any completed enrollment exists for the course.
+- Assessments/questions lock once any result exists. New assessments cannot be
+  added to a course that already has enrollments. The final question cannot be
+  removed while the course has enrollments.
+- Assignable = (no assessment AND certificate disabled) OR (assessment with
+  at least one question).
+- Enabling certificates on a course that already has assignments but no
+  assessment questions is refused (it would be an unfixable dead end).

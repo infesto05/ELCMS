@@ -1,40 +1,51 @@
 {% extends "base.html" %}
+{% from "admin/_macros.html" import assignment_table %}
 {% block title %}Administrator Dashboard{% endblock %}
 
 {% block content %}
-<div class="page-header">
-  <h1 class="page-title">Administrator Dashboard</h1>
-  <p class="page-subtitle">Welcome back, {{ g.user["name"] }}.</p>
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Administrator Dashboard</h1>
+    <p class="page-subtitle">Welcome back, {{ g.user["name"] }} <span class="role-pill">Administrator</span></p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="{{ url_for('admin.employee_add') }}">Add employee</a>
+    <a class="btn btn-ghost" href="{{ url_for('admin.course_add') }}">Create course</a>
+    <a class="btn btn-ghost" href="{{ url_for('admin.assignments') }}">Assign training</a>
+  </div>
 </div>
 
-<section class="card profile-card" aria-label="Your account">
-  <dl class="profile-list">
-    <div><dt>Name</dt><dd>{{ g.user["name"] }}</dd></div>
-    <div><dt>Role</dt><dd><span class="role-pill">Administrator</span></dd></div>
-    <div><dt>Email</dt><dd>{{ g.user["email"] }}</dd></div>
-  </dl>
+<section aria-label="Key figures" class="stat-grid">
+  <div class="card stat-card"><span class="stat-value" data-stat="employees">{{ stats.employees }}</span><span class="stat-label">Employees</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="courses">{{ stats.courses }}</span><span class="stat-label">Learning modules</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="compliance">{{ stats.compliance }}</span><span class="stat-label">Compliance courses</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="skill">{{ stats.skill }}</span><span class="stat-label">Skill courses</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="assignments">{{ stats.assignments }}</span><span class="stat-label">Assignments</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="completed">{{ stats.completed }}</span><span class="stat-label">Completed assignments</span></div>
+  <div class="card stat-card">
+    <span class="stat-value" data-stat="completion_pct">{{ "%.1f"|format(stats.completion_pct) }}%</span>
+    <span class="stat-label">Training completion</span>
+        <progress class="meter" max="100" value="{{ stats.completion_pct }}" aria-label="Training completion">{{ '%.1f'|format(stats.completion_pct) }}%</progress>
+  </div>
 </section>
 
-<h2 class="section-title">Management areas</h2>
+<h2 class="section-title">Recent training assignments</h2>
+<section class="card">
+  {% if recent %}
+    {{ assignment_table(recent) }}
+  {% else %}
+    <p class="empty-state">No training has been assigned yet.</p>
+  {% endif %}
+</section>
+
+<h2 class="section-title">Coming in later phases</h2>
 <div class="placeholder-grid">
   <section class="card placeholder-card">
-    <h3>Employees</h3>
-    <p>Create and manage employee accounts.</p>
+    <h3>Compliance Status</h3><p>Mandatory training deadlines and certificate validity.</p>
     <span class="soon-badge">Coming soon</span>
   </section>
   <section class="card placeholder-card">
-    <h3>Learning Modules</h3>
-    <p>Create and edit courses and learning material.</p>
-    <span class="soon-badge">Coming soon</span>
-  </section>
-  <section class="card placeholder-card">
-    <h3>Compliance Status</h3>
-    <p>Track mandatory training deadlines and certificate validity.</p>
-    <span class="soon-badge">Coming soon</span>
-  </section>
-  <section class="card placeholder-card">
-    <h3>Performance Analytics</h3>
-    <p>Charts calculated from real assessment records.</p>
+    <h3>Performance Analytics</h3><p>Charts calculated from real assessment records.</p>
     <span class="soon-badge">Coming soon</span>
   </section>
 </div>

@@ -22,4 +22,26 @@ document.addEventListener("DOMContentLoaded", function () {
       menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
     });
   }
+
+  // 3. Course form: certificates "No" -> clear and disable the validity field.
+  //    (The server enforces the same rule; this is only a convenience.)
+  var cert = document.getElementById("certificate_enabled");
+  var validity = document.getElementById("validity_days");
+  if (cert && validity && !cert.disabled) {
+    var syncValidity = function () {
+      if (cert.value === "0") { validity.value = ""; validity.disabled = true; }
+      else { validity.disabled = false; }
+    };
+    cert.addEventListener("change", syncValidity);
+    syncValidity();
+  }
+
+  // 4. Confirmation before destructive POST forms: <form data-confirm="...">
+  document.querySelectorAll("form[data-confirm]").forEach(function (form) {
+    form.addEventListener("submit", function (event) {
+      if (!window.confirm(form.getAttribute("data-confirm"))) {
+        event.preventDefault();
+      }
+    });
+  });
 });

@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "admin/_macros.html" import text_field, textarea_field, select_field %}
+{% block title %}Assessment: {{ course.title }}{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Assessment: {{ course.title }}</h1>
+    <p class="page-subtitle">Multiple-choice questions, evaluated on the server.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{{ url_for('admin.course_detail', course_id=course.id) }}">View course</a>
+    <a class="btn btn-ghost" href="{{ url_for('admin.assessments') }}">All assessments</a>
+  </div>
+</div>
+
+{% if has_results %}
+  <div class="notice" role="note">Attempts exist for this assessment. Its settings and questions are locked to protect historical results.</div>
+{% endif %}
+
+{% if assessment or not has_enrollments %}
+<section class="card form-card" aria-label="Assessment settings">
+  <h2>Assessment settings</h2>
+  {% if errors %}<div class="alert alert-danger" role="alert">Please correct the highlighted fields.</div>{% endif %}
+  <form method="post" action="{{ url_for('admin.assessment_configure', course_id=course.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ text_field("Assessment title", "title", values, errors, maxlength=150, disabled=has_results) }}
+    {{ text_field("Passing score (%)", "passing_score", values, errors, maxlength=3, disabled=has_results, hint="Whole number from 1 to 100. Default 70.") }}
+    {% if not has_results %}
+      <button type="submit" class="btn btn-primary">{{ "Save settings" if assessment else "Create assessment" }}</button>
+    {% endif %}
+  </form>
+</section>
+{% else %}
+  <div class="notice" role="note">This course already has assignments and no assessment, so one cannot be added. Configure assessments before assigning training.</div>
+{% endif %}
+
+{% if assessment %}
+<h2 class="section-title">Questions ({{ questions|length }})</h2>
+<section class="card">
+  {% if questions %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr>
+        <th scope="col">#</th><th scope="col">Question</th><th scope="col">Options</th>
+        <th scope="col">Correct</th><th scope="col"><span class="visually-hidden">Actions</span></th>
+      </tr></thead>
+      <tbody>
+      {% for q in questions %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td>{{ q.question_text }}</td>
+          <td><ol class="option-list" type="A">
+            <li>{{ q.option_a }}</li><li>{{ q.option_b }}</li><li>{{ q.option_c }}</li><li>{{ q.option_d }}</li>
+          </ol></td>
+          <td><span class="correct-mark">{{ q.correct_option }}</span></td>
+          <td>
+            {% if not has_results %}
+            <div class="inline-actions">
+              <a class="btn btn-ghost btn-small" href="{{ url_for('admin.assessment_question_edit', question_id=q.id) }}">Edit</a>
+              <form method="post" class="inline-form" action="{{ url_for('admin.assessment_question_delete', question_id=q.id) }}"
+                    data-confirm="Remove this question? This cannot be undone.">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-warn btn-small">Remove</button>
+              </form>
+            </div>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="empty-state">No questions yet. Add the first question below.</p>
+  {% endif %}
+</section>
+
+{% if not has_results %}
+<section class="card form-card" aria-label="Add a question">
+  <h2>Add a question</h2>
+  {% if qerrors %}<div class="alert alert-danger" role="alert">Please correct the highlighted fields.</div>{% endif %}
+  <form method="post" action="{{ url_for('admin.assessment_question_add', course_id=course.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ textarea_field("Question text", "question_text", qvalues, qerrors, rows=3, maxlength=500) }}
+    {{ text_field("Option A", "option_a", qvalues, qerrors, maxlength=200) }}
+    {{ text_field("Option B", "option_b", qvalues, qerrors, maxlength=200) }}
+    {{ text_field("Option C", "option_c", qvalues, qerrors, maxlength=200) }}
+    {{ text_field("Option D", "option_d", qvalues, qerrors, maxlength=200) }}
+    {{ select_field("Correct option", "correct_option", [("A", "A"), ("B", "B"), ("C", "C"), ("D", "D")], qvalues.get("correct_option"), qerrors) }}
+    <button type="submit" class="btn btn-primary">Add question</button>
+  </form>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

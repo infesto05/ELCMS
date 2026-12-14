@@ -1,0 +1,89 @@
+{# Shared building blocks for the administrator pages. #}
+{% macro field_error(errors, name) %}
+  {% if errors.get(name) %}<div class="field-error" id="{{ name }}-error">{{ errors[name] }}</div>{% endif %}
+{% endmacro %}
+
+{% macro text_field(label, name, values, errors, type="text", required=true, maxlength=none, autocomplete=none, hint=none, disabled=false) %}
+<div class="form-group">
+  <label for="{{ name }}" class="form-label">{{ label }}{% if required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
+  <input type="{{ type }}" id="{{ name }}" name="{{ name }}"
+         class="form-control{% if errors.get(name) %} invalid{% endif %}"
+         {% if type != "password" %}value="{{ values.get(name) or '' }}"{% endif %}
+         {% if required %}required{% endif %}
+         {% if maxlength %}maxlength="{{ maxlength }}"{% endif %}
+         {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}
+         {% if disabled %}disabled{% endif %}
+         {% if errors.get(name) %}aria-invalid="true" aria-describedby="{{ name }}-error"
+         {% elif hint %}aria-describedby="{{ name }}-hint"{% endif %}>
+  {% if hint %}<div class="hint" id="{{ name }}-hint">{{ hint }}</div>{% endif %}
+  {{ field_error(errors, name) }}
+</div>
+{% endmacro %}
+
+{% macro textarea_field(label, name, values, errors, rows=6, maxlength=none, hint=none, disabled=false) %}
+<div class="form-group">
+  <label for="{{ name }}" class="form-label">{{ label }} <span class="req" aria-hidden="true">*</span></label>
+  <textarea id="{{ name }}" name="{{ name }}" rows="{{ rows }}" required
+            class="form-control{% if errors.get(name) %} invalid{% endif %}"
+            {% if maxlength %}maxlength="{{ maxlength }}"{% endif %}
+            {% if disabled %}disabled{% endif %}
+            {% if errors.get(name) %}aria-invalid="true" aria-describedby="{{ name }}-error"
+            {% elif hint %}aria-describedby="{{ name }}-hint"{% endif %}>{{ values.get(name) or '' }}</textarea>
+  {% if hint %}<div class="hint" id="{{ name }}-hint">{{ hint }}</div>{% endif %}
+  {{ field_error(errors, name) }}
+</div>
+{% endmacro %}
+
+{% macro select_field(label, name, options, selected, errors, disabled=false) %}
+<div class="form-group">
+  <label for="{{ name }}" class="form-label">{{ label }}</label>
+  <select id="{{ name }}" name="{{ name }}"
+          class="form-control{% if errors.get(name) %} invalid{% endif %}"
+          {% if disabled %}disabled{% endif %}
+          {% if errors.get(name) %}aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}>
+    {% for value, text in options %}
+      <option value="{{ value }}" {% if value|string == selected|string %}selected{% endif %}>{{ text }}</option>
+    {% endfor %}
+  </select>
+  {{ field_error(errors, name) }}
+</div>
+{% endmacro %}
+
+{% macro category_tag(category) %}
+  <span class="tag tag-{{ category }}">{{ "Compliance" if category == "compliance" else "Skill" }}</span>
+{% endmacro %}
+
+{% macro status_tag(status, overdue=false) %}
+  {% set labels = {"not_started": "Not started", "in_progress": "In progress",
+                   "learning_completed": "Learning completed", "completed": "Completed"} %}
+  <span class="tag tag-{{ status }}">{{ labels.get(status, status) }}</span>
+  {% if overdue %}<span class="tag tag-overdue">Overdue</span>{% endif %}
+{% endmacro %}
+
+{% macro readiness_tag(course) %}
+  {% if course.ready %}<span class="tag tag-ready">Ready for assignment</span>
+  {% else %}<span class="tag tag-notready">Not ready for assignment</span>{% endif %}
+{% endmacro %}
+
+{% macro assignment_table(rows) %}
+<div class="table-wrap">
+  <table class="data-table">
+    <thead><tr>
+      <th scope="col">Employee</th><th scope="col">Course</th><th scope="col">Category</th>
+      <th scope="col">Assigned</th><th scope="col">Deadline</th><th scope="col">Status</th>
+    </tr></thead>
+    <tbody>
+    {% for row in rows %}
+      <tr data-assignment-id="{{ row.id }}">
+        <td>{{ row.employee_name }}<span class="cell-sub">{{ row.department or "No department" }}</span></td>
+        <td>{{ row.course_title }}</td>
+        <td>{{ category_tag(row.category) }}</td>
+        <td>{{ row.assigned_at[:10] }}</td>
+        <td>{{ row.due_date or "No deadline" }}</td>
+        <td>{{ status_tag(row.status, row.overdue) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}

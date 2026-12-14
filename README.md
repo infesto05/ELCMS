@@ -13,6 +13,14 @@ are not implemented yet.
 ```cmd
 python -m unittest tests.test_auth -v
 ```
+**Status:** Phase 6 complete (administrator module: dashboard, employees,
+courses, assessments, assignments). Employee learning, assessment attempts,
+certificates, renewal and analytics are not implemented yet.
+
+## Running the tests (temporary databases; instance/elcms.db is never touched)
+```cmd
+python -m unittest tests.test_auth tests.test_admin -v
+```
 
 ## Tech stack
 Python Flask, SQLite (sqlite3), Jinja2, Bootstrap 5, Chart.js,

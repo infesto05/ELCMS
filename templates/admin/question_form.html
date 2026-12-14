@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "admin/_macros.html" import text_field, textarea_field, select_field %}
+{% block title %}Edit question{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Edit question</h1>
+  <p class="page-subtitle">Course: {{ question.course_title }}</p>
+</div>
+{% if errors %}<div class="alert alert-danger" role="alert">Please correct the highlighted fields.</div>{% endif %}
+
+<form method="post" class="card form-card" action="{{ url_for('admin.assessment_question_edit', question_id=question.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ textarea_field("Question text", "question_text", values, errors, rows=3, maxlength=500) }}
+  {{ text_field("Option A", "option_a", values, errors, maxlength=200) }}
+  {{ text_field("Option B", "option_b", values, errors, maxlength=200) }}
+  {{ text_field("Option C", "option_c", values, errors, maxlength=200) }}
+  {{ text_field("Option D", "option_d", values, errors, maxlength=200) }}
+  {{ select_field("Correct option", "correct_option", [("A", "A"), ("B", "B"), ("C", "C"), ("D", "D")], values.get("correct_option"), errors) }}
+  <div class="inline-actions">
+    <button type="submit" class="btn btn-primary">Save question</button>
+    <a class="btn btn-ghost" href="{{ url_for('admin.assessment_configure', course_id=question.course_id) }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

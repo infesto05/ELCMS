@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "admin/_macros.html" import category_tag, readiness_tag %}
+{% block title %}Assessments{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Assessments</h1>
+  <p class="page-subtitle">One multiple-choice assessment per course.</p>
+</div>
+
+<section class="card">
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr>
+        <th scope="col">Course</th><th scope="col">Category</th><th scope="col">Assessment</th>
+        <th scope="col">Pass mark</th><th scope="col">Questions</th><th scope="col">Attempts</th>
+        <th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th>
+      </tr></thead>
+      <tbody>
+      {% for c in rows %}
+        <tr>
+          <td>{{ c.title }}</td>
+          <td>{{ category_tag(c.category) }}</td>
+          <td>{{ c.assessment_title or "Not configured" }}</td>
+          <td>{% if c.assessment_id %}{{ c.passing_score }}%{% else %}-{% endif %}</td>
+          <td>{{ c.question_count if c.assessment_id else "-" }}</td>
+          <td>{{ c.attempt_count if c.assessment_id else "-" }}</td>
+          <td>{{ readiness_tag(c) }}</td>
+          <td><a class="btn btn-ghost btn-small" href="{{ url_for('admin.assessment_configure', course_id=c.id) }}">{{ "Configure" if c.assessment_id else "Create" }}</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="empty-state">Create a course first, then configure its assessment.</p>
+  {% endif %}
+</section>
+{% endblock %}

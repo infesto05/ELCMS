@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "admin/_macros.html" import category_tag, readiness_tag %}
+{% block title %}Learning Modules{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Learning Modules</h1>
+    <p class="page-subtitle">Courses, certificate settings and assessment status.</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('admin.course_add') }}">Create course</a>
+</div>
+
+<section class="card">
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr>
+        <th scope="col">Course</th><th scope="col">Category</th><th scope="col">Certificate</th>
+        <th scope="col">Assigned</th><th scope="col">Assessment</th><th scope="col">Status</th>
+        <th scope="col"><span class="visually-hidden">Actions</span></th>
+      </tr></thead>
+      <tbody>
+      {% for c in rows %}
+        <tr>
+          <td>{{ c.title }}<span class="cell-sub">{{ c.description }}</span></td>
+          <td>{{ category_tag(c.category) }}</td>
+          <td>{% if c.certificate_enabled %}Yes<span class="cell-sub">{% if c.validity_days %}Valid {{ c.validity_days }} days{% else %}Non-expiring{% endif %}</span>{% else %}No{% endif %}</td>
+          <td>{{ c.enrolled }}</td>
+          <td>{% if c.assessment_id %}Configured<span class="cell-sub">{{ c.question_count }} question{{ "" if c.question_count == 1 else "s" }}</span>{% else %}None{% endif %}</td>
+          <td>{{ readiness_tag(c) }}{% if not c.ready %}<span class="cell-sub">{{ c.not_ready_reason }}</span>{% endif %}</td>
+          <td><div class="inline-actions">
+            <a class="btn btn-ghost btn-small" href="{{ url_for('admin.course_detail', course_id=c.id) }}">View</a>
+            <a class="btn btn-ghost btn-small" href="{{ url_for('admin.course_edit', course_id=c.id) }}">Edit</a>
+            <a class="btn btn-ghost btn-small" href="{{ url_for('admin.assessment_configure', course_id=c.id) }}">Assessment</a>
+          </div></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="empty-state">No courses yet. Create your first course.</p>
+  {% endif %}
+</section>
+{% endblock %}

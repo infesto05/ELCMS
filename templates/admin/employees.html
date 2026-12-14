@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Employees{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Employees</h1>
+    <p class="page-subtitle">Employee accounts (administrators are not listed).</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('admin.employee_add') }}">Add employee</a>
+</div>
+
+<form method="get" action="{{ url_for('admin.employees') }}" class="filter-bar" role="search">
+  <div class="form-group">
+    <label for="q" class="form-label">Search by name, email or department</label>
+    <input type="search" id="q" name="q" class="form-control" value="{{ search }}" maxlength="100">
+  </div>
+  <button type="submit" class="btn btn-primary">Search</button>
+  {% if search %}<a class="btn btn-ghost" href="{{ url_for('admin.employees') }}">Clear</a>{% endif %}
+</form>
+
+<section class="card">
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr>
+        <th scope="col">Name</th><th scope="col">Email</th><th scope="col">Department</th>
+        <th scope="col">Created</th><th scope="col">Assignments</th><th scope="col"><span class="visually-hidden">Actions</span></th>
+      </tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td>{{ row.name }}</td><td>{{ row.email }}</td>
+          <td>{{ row.department or "Not specified" }}</td>
+          <td>{{ row.created_at[:10] }}</td><td>{{ row.assignment_count }}</td>
+          <td><a class="btn btn-ghost btn-small" href="{{ url_for('admin.employee_edit', employee_id=row.id) }}">Edit</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="empty-state">{% if search %}No employees match your search.{% else %}No employees yet.{% endif %}</p>
+  {% endif %}
+</section>
+{% endblock %}
