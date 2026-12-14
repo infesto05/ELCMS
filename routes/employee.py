@@ -1,26 +1,25 @@
-"""Employee Blueprint (Phase 7): dashboard, My Learning, start and complete.
+"""Employee Blueprint (Phases 7–8): dashboard, My Learning, assessments, results.
 
-Every route uses @employee_required. Every enrollment query is filtered by
-g.user["id"], so one employee can never read or change another's training
-(no IDOR). The ID in these URLs is the ENROLLMENT id, not the course id.
+Every route uses @employee_required. Every enrollment and result query is
+filtered by g.user["id"], so one employee can never read or change another's
+training (no IDOR). Employee learning and assessment routes use ENROLLMENT id,
+not course id.
 
 Allowed status transitions (enforced by conditional UPDATEs):
     not_started        -> in_progress          (Start)
     in_progress        -> learning_completed   (Complete, course has a ready assessment)
     in_progress        -> completed            (Complete, no assessment, no certificate)
-Nothing ever moves backwards. Assessments and certificates come in later phases.
-
-Date convention: assigned_at / completed_at are UTC (SQLite CURRENT_TIMESTAMP).
-due_date is a plain calendar date compared with the server's local date.today().
+    learning_completed -> completed            (Pass assessment in Phase 8)
+Nothing ever moves backwards. Certificates come in Phase 9.
 """
 import sqlite3
 from datetime import date
 
 from flask import (Blueprint, abort, flash, g, redirect, render_template,
-                   url_for)
-from flask import request
+                   request, url_for)
 
 import database
+from services import assessment as assessment_service
 from utils.decorators import employee_required
 
 bp = Blueprint("employee", __name__, url_prefix="/employee")
@@ -42,9 +41,18 @@ OVERDUE_SQL = ("(e.status != 'completed' AND e.due_date IS NOT NULL "
 COLUMNS = (
     "e.id, e.status, e.assigned_at, e.due_date, e.completed_at, "
     "c.title, c.description, c.category, c.certificate_enabled, "
-    "c.validity_days, a.id AS assessment_id, a.passing_score, "
+    "c.validity_days, a.id AS assessment_id, a.title AS assessment_title, "
+    "a.passing_score, "
     "(SELECT COUNT(*) FROM questions q WHERE q.assessment_id = a.id) "
-    "AS question_count, " + OVERDUE_SQL + " AS overdue ")
+    "AS question_count, "
+    "(SELECT COUNT(*) FROM results r WHERE r.enrollment_id = e.id) "
+    "AS attempt_count, "
+    "(SELECT r.score FROM results r WHERE r.enrollment_id = e.id "
+    " ORDER BY r.attempted_at DESC, r.id DESC LIMIT 1) AS latest_score, "
+    "(SELECT r.id FROM results r WHERE r.enrollment_id = e.id AND r.passed = 1 "
+    " ORDER BY r.attempted_at DESC, r.id DESC LIMIT 1) AS passing_result_id, "
+    + OVERDUE_SQL + " AS overdue "
+)
 FROM_CLAUSE = ("FROM enrollments e JOIN courses c ON c.id = e.course_id "
                "LEFT JOIN assessments a ON a.course_id = c.id ")
 
@@ -126,7 +134,6 @@ def dashboard():
         "FROM enrollments WHERE user_id = ?",
         (_today(), g.user["id"])).fetchone()
     stats = dict(row)
-    # Zero-denominator safe: no enrollments -> 0.0
     stats["completion_pct"] = (round(stats["completed"] / stats["total"] * 100, 1)
                                if stats["total"] else 0.0)
 
@@ -166,7 +173,6 @@ def course_detail(enrollment_id):
     item = _load_owned(database.get_db(), enrollment_id)
     if item is None:
         abort(404)
-    # The learning content is only revealed after the employee starts.
     content = item["content"] if item["status"] != "not_started" else None
     return render_template("employee/course_detail.html", course=item,
                            content=content)
@@ -177,11 +183,10 @@ def course_detail(enrollment_id):
 def course_start(enrollment_id):
     db = database.get_db()
     if _load_owned(db, enrollment_id) is None:
-        abort(404)                                  # missing or not yours
+        abort(404)
     back = redirect(url_for("employee.course_detail",
                             enrollment_id=enrollment_id))
     try:
-        # Conditional UPDATE: only a not_started row owned by this user changes.
         cursor = db.execute(
             "UPDATE enrollments SET status = 'in_progress' "
             "WHERE id = ? AND user_id = ? AND status = 'not_started'",
@@ -205,33 +210,30 @@ def course_complete(enrollment_id):
     back = redirect(url_for("employee.course_detail",
                             enrollment_id=enrollment_id))
     try:
-        # Take the write lock first, so the course configuration we read
-        # cannot change before our UPDATE (an admin edit waits for us).
         db.execute("BEGIN IMMEDIATE")
         item = _load_owned(db, enrollment_id)
         if item is None:
             db.rollback()
             abort(404)
 
-        if item["status"] != "in_progress":           # rules E and F
+        if item["status"] != "in_progress":
             db.rollback()
             level, text = _NOT_IN_PROGRESS[item["status"]]
             flash(text, level)
             return back
 
         target = item["completion_target"]
-        if target is None:                            # rules C and D
+        if target is None:
             db.rollback()
             flash("This course cannot be completed yet. Its configuration "
                   "needs administrator attention.", "warning")
             return back
 
-        if target == "completed":                     # rule B
-            # COALESCE keeps an existing completed_at (never overwritten).
+        if target == "completed":
             sql = ("UPDATE enrollments SET status = 'completed', "
                    "completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP) "
                    "WHERE id = ? AND user_id = ? AND status = 'in_progress'")
-        else:                                         # rule A: no completed_at
+        else:
             sql = ("UPDATE enrollments SET status = 'learning_completed' "
                    "WHERE id = ? AND user_id = ? AND status = 'in_progress'")
         cursor = db.execute(sql, (enrollment_id, g.user["id"]))
@@ -246,5 +248,155 @@ def course_complete(enrollment_id):
     elif target == "completed":
         flash("Training completed. Well done!", "success")
     else:
-        flash("Learning completed. Your assessment is now pending.", "success")
+        flash("Learning completed. Your assessment is now available.", "success")
     return back
+
+
+# ---------------------------------------------------------------------------
+# Assessments and Results (Phase 8)
+# ---------------------------------------------------------------------------
+@bp.route("/assessments")
+@employee_required
+def assessments():
+    """List assessments belonging only to the employee's assigned courses."""
+    items = _fetch_list(
+        database.get_db(),
+        conditions=("a.id IS NOT NULL",),
+        order="e.due_date IS NULL, e.due_date ASC, e.id DESC",
+    )
+    return render_template("employee/assessments.html", items=items)
+
+
+def _redirect_unavailable(enrollment_id, err):
+    flash(err.message, "info" if err.redirect_target in ("result_detail", "results") else "warning")
+    if err.redirect_target == "result_detail" and err.result_id:
+        return redirect(url_for("employee.result_detail", result_id=err.result_id))
+    if err.redirect_target == "results":
+        return redirect(url_for("employee.results"))
+    return redirect(url_for("employee.course_detail", enrollment_id=enrollment_id))
+
+
+@bp.route("/assessment/<int:enrollment_id>", methods=("GET", "POST"))
+@employee_required
+def assessment_attend(enrollment_id):
+    """Attend (GET) or submit (POST) an assessment using enrollment_id."""
+    db = database.get_db()
+    context = assessment_service.get_assessment_context(
+        db, g.user["id"], enrollment_id
+    )
+    if context is None:
+        abort(404)
+
+    if request.method == "GET":
+        try:
+            assessment_service.check_attendance_eligibility(context)
+        except assessment_service.AssessmentUnavailableError as err:
+            return _redirect_unavailable(enrollment_id, err)
+
+        questions = assessment_service.get_questions_for_display(
+            db, context["assessment_id"]
+        )
+        return render_template(
+            "employee/assessment.html",
+            context=context,
+            questions=questions,
+            selected={},
+            error_message=None,
+        )
+
+    # POST: grade and persist transactionally.
+    try:
+        outcome = assessment_service.submit_assessment(
+            db, g.user["id"], enrollment_id, request.form
+        )
+    except assessment_service.EnrollmentNotFound:
+        abort(404)
+    except assessment_service.AssessmentUnavailableError as err:
+        return _redirect_unavailable(enrollment_id, err)
+    except assessment_service.SubmissionValidationError as err:
+        questions = assessment_service.get_questions_for_display(
+            db, context["assessment_id"]
+        )
+        return (
+            render_template(
+                "employee/assessment.html",
+                context=context,
+                questions=questions,
+                selected=err.selected_answers,
+                error_message=err.message,
+            ),
+            400,
+        )
+    except sqlite3.Error:
+        flash("Could not record your assessment attempt. Please try again.", "danger")
+        return redirect(url_for("employee.assessment_attend", enrollment_id=enrollment_id))
+
+    if outcome.passed:
+        if outcome.certificate_enabled:
+            flash("Assessment passed — certificate issuance pending.", "success")
+        else:
+            flash("Assessment passed! Your training is now completed.", "success")
+    else:
+        flash(
+            f"Assessment submitted ({outcome.score:.1f}%). Passing score is "
+            f"{outcome.passing_score}%. You may retry the assessment.",
+            "warning",
+        )
+    return redirect(url_for("employee.result_detail", result_id=outcome.result_id))
+
+
+@bp.route("/results")
+@employee_required
+def results():
+    """Display all assessment attempts belonging to the signed-in employee."""
+    db = database.get_db()
+    rows = db.execute(
+        "SELECT r.id, r.enrollment_id, r.correct_answers, r.total_questions, "
+        "r.score, r.passed, r.attempted_at, "
+        "e.status AS enrollment_status, "
+        "c.title AS course_title, c.certificate_enabled, "
+        "a.title AS assessment_title, a.passing_score "
+        "FROM results r "
+        "JOIN enrollments e ON e.id = r.enrollment_id "
+        "JOIN assessments a ON a.id = r.assessment_id "
+        "JOIN courses c ON c.id = e.course_id "
+        "WHERE e.user_id = ? "
+        "ORDER BY r.attempted_at DESC, r.id DESC",
+        (g.user["id"],),
+    ).fetchall()
+    return render_template("employee/results.html", results=[dict(r) for r in rows])
+
+
+@bp.route("/results/<int:result_id>")
+@employee_required
+def result_detail(result_id):
+    """Display one attempt result owned by the signed-in employee."""
+    db = database.get_db()
+    row = db.execute(
+        "SELECT r.id, r.enrollment_id, r.correct_answers, r.total_questions, "
+        "r.score, r.passed, r.attempted_at, "
+        "e.status AS enrollment_status, "
+        "c.title AS course_title, c.certificate_enabled, "
+        "a.title AS assessment_title, a.passing_score, "
+        "(SELECT 1 FROM results r2 WHERE r2.enrollment_id = e.id "
+        " AND r2.passed = 1 LIMIT 1) AS has_passed_enrollment "
+        "FROM results r "
+        "JOIN enrollments e ON e.id = r.enrollment_id "
+        "JOIN assessments a ON a.id = r.assessment_id "
+        "JOIN courses c ON c.id = e.course_id "
+        "WHERE r.id = ? AND e.user_id = ?",
+        (result_id, g.user["id"]),
+    ).fetchone()
+    if row is None:
+        abort(404)
+    result = dict(row)
+    can_retry = (
+        not result["passed"]
+        and result["enrollment_status"] == "learning_completed"
+        and not result["has_passed_enrollment"]
+    )
+    return render_template(
+        "employee/result_detail.html",
+        result=result,
+        can_retry=can_retry,
+    )

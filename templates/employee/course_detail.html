@@ -48,9 +48,35 @@
       <div class="notice" role="note">This course cannot be completed yet. Its configuration needs administrator attention.</div>
     {% endif %}
   {% elif course.status == "learning_completed" %}
-    <div class="notice" role="note"><strong>Assessment pending.</strong> You have completed the learning. Your assessment will be available in a later release.</div>
+    {% if course.assessment_ready %}
+      <p>You have completed the learning material. Attend the assessment to finish this training.</p>
+      <div class="page-actions">
+        <a class="btn btn-primary" href="{{ url_for('employee.assessment_attend', enrollment_id=course.id) }}">
+          {{ "Retry Assessment" if course.attempt_count > 0 else "Take Assessment" }}
+        </a>
+        {% if course.attempt_count > 0 %}
+          <a class="btn btn-ghost" href="{{ url_for('employee.results') }}">View Previous Attempts ({{ course.attempt_count }})</a>
+        {% endif %}
+      </div>
+    {% else %}
+      <div class="notice" role="note"><strong>Assessment unavailable.</strong> This assessment is awaiting administrator configuration.</div>
+    {% endif %}
   {% else %}
-    <div class="alert alert-success" role="status">This training is completed.</div>
+    <div class="alert alert-success" role="status">
+      This training is completed.
+      {% if course.certificate_enabled %}
+        Assessment passed — certificate issuance pending.
+      {% endif %}
+    </div>
+    {% if course.has_assessment %}
+      <div class="page-actions">
+        {% if course.passing_result_id %}
+          <a class="btn btn-ghost" href="{{ url_for('employee.result_detail', result_id=course.passing_result_id) }}">View Passing Result</a>
+        {% else %}
+          <a class="btn btn-ghost" href="{{ url_for('employee.results') }}">View Results</a>
+        {% endif %}
+      </div>
+    {% endif %}
   {% endif %}
 </section>
 

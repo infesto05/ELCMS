@@ -147,3 +147,5 @@ databases in Git.
   not reading progress.
 - Course protected fields lock when any enrollment is beyond not_started or any
   result exists. Title and description stay editable.
+
+  Phase 8 functional requirements under Employee Assessment & Results and Administrator Assessment Locking & Results, documenting unlimited failed retries as an MVP rule and server-only grading without exposing correct_option.

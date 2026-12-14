@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "admin/_macros.html" import category_tag, status_tag %}
+{% block title %}Assessments{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Assessments</h1>
+    <p class="page-subtitle">Assessments for your assigned learning modules.</p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('employee.results') }}">My Results</a>
+</div>
+
+{% if items %}
+<section class="card">
+  <div class="table-responsive">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Course</th>
+          <th>Assessment</th>
+          <th>Passing Score</th>
+          <th>Questions</th>
+          <th>Learning Status</th>
+          <th>Attempts</th>
+          <th>Latest Score</th>
+          <th>Availability</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr data-enrollment-id="{{ item.id }}">
+          <td>
+            <strong>{{ item.title }}</strong><br>
+            {{ category_tag(item.category) }}
+          </td>
+          <td>{{ item.assessment_title }}</td>
+          <td>{{ item.passing_score }}%</td>
+          <td>{{ item.question_count }}</td>
+          <td>{{ status_tag(item.status, item.overdue) }}</td>
+          <td>{{ item.attempt_count }}</td>
+          <td>
+            {% if item.latest_score is not none %}
+              {{ "%.1f"|format(item.latest_score) }}%
+            {% else %}
+              &mdash;
+            {% endif %}
+          </td>
+          <td>
+            {% if item.status == "completed" %}
+              <span class="tag tag-completed">Passed</span>
+            {% elif item.status == "learning_completed" and item.assessment_ready %}
+              {% if item.attempt_count > 0 %}
+                <span class="tag tag-pending">Retry available</span>
+              {% else %}
+                <span class="tag tag-in_progress">Available</span>
+              {% endif %}
+            {% elif item.status in ("not_started", "in_progress") %}
+              <span class="tag tag-not_started">Unavailable (complete learning first)</span>
+            {% else %}
+              <span class="tag tag-not_started">Unavailable</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if item.status == "completed" %}
+              {% if item.passing_result_id %}
+                <a class="btn btn-ghost btn-small" href="{{ url_for('employee.result_detail', result_id=item.passing_result_id) }}">View Result</a>
+              {% else %}
+                <a class="btn btn-ghost btn-small" href="{{ url_for('employee.results') }}">View Results</a>
+              {% endif %}
+            {% elif item.status == "learning_completed" and item.assessment_ready %}
+              <a class="btn btn-primary btn-small" href="{{ url_for('employee.assessment_attend', enrollment_id=item.id) }}">
+                {{ "Retry Assessment" if item.attempt_count > 0 else "Take Assessment" }}
+              </a>
+            {% else %}
+              <a class="btn btn-ghost btn-small" href="{{ url_for('employee.course_detail', enrollment_id=item.id) }}">{{ item.action_label }}</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% else %}
+<section class="card">
+  <p class="empty-state">No assessments are currently assigned to you.</p>
+</section>
+{% endif %}
+{% endblock %}

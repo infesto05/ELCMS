@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}{{ context.assessment_title }}{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">{{ context.assessment_title }}</h1>
+    <p class="page-subtitle">Course: {{ context.course_title }}</p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('employee.assessments') }}">Back to Assessments</a>
+</div>
+
+<section class="card profile-card" aria-label="Assessment details">
+  <dl class="profile-list">
+    <div><dt>Course</dt><dd>{{ context.course_title }}</dd></div>
+    <div><dt>Questions</dt><dd>{{ questions|length }}</dd></div>
+    <div><dt>Passing Score</dt><dd>{{ context.passing_score }}%</dd></div>
+    <div><dt>Previous Attempts</dt><dd>{{ context.attempt_count }}</dd></div>
+  </dl>
+  <p class="hint">Answer all {{ questions|length }} questions and submit. Scores are graded automatically on the server.</p>
+</section>
+
+{% if error_message %}
+  <div class="alert alert-danger" role="alert">{{ error_message }}</div>
+{% endif %}
+
+<form method="post" action="{{ url_for('employee.assessment_attend', enrollment_id=context.enrollment_id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  {% for q in questions %}
+  <section class="card">
+    <fieldset>
+      <legend><strong>Question {{ loop.index }} of {{ questions|length }}:</strong> {{ q.question_text }}</legend>
+      {% for opt_key, opt_text in [("A", q.option_a), ("B", q.option_b), ("C", q.option_c), ("D", q.option_d)] %}
+        <div class="form-group">
+          <label for="q_{{ q.id }}_{{ opt_key }}">
+            <input
+              type="radio"
+              id="q_{{ q.id }}_{{ opt_key }}"
+              name="answer_{{ q.id }}"
+              value="{{ opt_key }}"
+              {% if selected.get(q.id) == opt_key %}checked{% endif %}
+              required
+            >
+            <strong>{{ opt_key }}.</strong> {{ opt_text }}
+          </label>
+        </div>
+      {% endfor %}
+    </fieldset>
+  </section>
+  {% endfor %}
+
+  <div class="page-actions">
+    <button type="submit" class="btn btn-primary">Submit Assessment</button>
+    <a class="btn btn-ghost" href="{{ url_for('employee.course_detail', enrollment_id=context.enrollment_id) }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

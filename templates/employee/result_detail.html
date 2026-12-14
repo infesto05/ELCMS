@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Assessment Result{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Assessment Result</h1>
+    <p class="page-subtitle">{{ result.course_title }} &mdash; {{ result.assessment_title }}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{{ url_for('employee.results') }}">Back to My Results</a>
+    <a class="btn btn-ghost" href="{{ url_for('employee.courses') }}">My Learning</a>
+  </div>
+</div>
+
+<section class="card profile-card" aria-label="Result summary">
+  <dl class="profile-list">
+    <div><dt>Course</dt><dd>{{ result.course_title }}</dd></div>
+    <div><dt>Assessment</dt><dd>{{ result.assessment_title }}</dd></div>
+    <div><dt>Attempt Date (UTC)</dt><dd>{{ result.attempted_at }}</dd></div>
+    <div><dt>Score</dt><dd><strong>{{ "%.1f"|format(result.score) }}%</strong></dd></div>
+    <div><dt>Correct Answers</dt><dd>{{ result.correct_answers }} out of {{ result.total_questions }}</dd></div>
+    <div><dt>Passing Score</dt><dd>{{ result.passing_score }}%</dd></div>
+    <div>
+      <dt>Outcome</dt>
+      <dd>
+        {% if result.passed %}
+          <span class="tag tag-completed">Passed</span>
+        {% else %}
+          <span class="tag tag-overdue">Failed</span>
+        {% endif %}
+      </dd>
+    </div>
+  </dl>
+
+  {% if result.passed %}
+    <div class="alert alert-success" role="status">
+      {% if result.certificate_enabled %}
+        <strong>Assessment passed &mdash; certificate issuance pending.</strong> Your training is marked as completed.
+      {% else %}
+        <strong>Assessment passed.</strong> Your training is marked as completed.
+      {% endif %}
+    </div>
+  {% else %}
+    <div class="notice" role="note">
+      <strong>Passing score not reached.</strong> You scored {{ "%.1f"|format(result.score) }}%, and {{ result.passing_score }}% is required to pass.
+    </div>
+  {% endif %}
+
+  <div class="page-actions">
+    {% if can_retry %}
+      <a class="btn btn-primary" href="{{ url_for('employee.assessment_attend', enrollment_id=result.enrollment_id) }}">Retry Assessment</a>
+    {% endif %}
+    <a class="btn btn-ghost" href="{{ url_for('employee.courses') }}">Go to My Learning</a>
+  </div>
+</section>
+{% endblock %}

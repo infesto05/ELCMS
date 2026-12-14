@@ -510,11 +510,11 @@ class EmployeeTestCase(unittest.TestCase):
         eid = self.make_enrollment(self.emp_id, cid, "learning_completed")
         self.as_employee()
         body = self.get(f"/employee/courses/{eid}")
-        self.assertIn("Assessment pending", body)
+        self.assertIn("Take Assessment", body)
+        self.assertIn(f'href="/employee/assessment/{eid}"', body)
         self.assertIn("70%", body)
         self.assertNotIn("Question 1?", body)
         self.assertNotIn("correct_option", body)
-        self.assertNotIn('href="/employee/assessments', body)
 
     def test_33_in_progress_page_has_confirmed_complete_form(self):
         eid = self.make_enrollment(self.emp_id, self.plain_course(), "in_progress")
@@ -549,9 +549,9 @@ class EmployeeTestCase(unittest.TestCase):
         self.as_employee()
         body = self.get("/employee/dashboard")
         self.assertIn('href="/employee/courses"', body)
-        self.assertNotIn('href="/employee/assessments', body)
-        self.assertNotIn('href="/employee/results', body)
-        self.assertGreaterEqual(body.count("Coming soon"), 4)
+        self.assertIn('href="/employee/assessments"', body)
+        self.assertIn('href="/employee/results"', body)
+        self.assertGreaterEqual(body.count("Coming soon"), 2)
 
     def test_37_password_hashes_never_rendered(self):
         eid = self.make_enrollment(self.emp_id, self.plain_course(), "in_progress")

@@ -55,9 +55,16 @@
   {% else %}<p class="empty-state">No training has been assigned to you yet.</p>{% endif %}
 </section>
 
-<h2 class="section-title">Coming in later phases</h2>
+<h2 class="section-title">Assessments and upcoming modules</h2>
 <div class="placeholder-grid">
-  <section class="card placeholder-card"><h3>Assessments and results</h3><p>Attempt assessments once learning is complete.</p><span class="soon-badge">Coming soon</span></section>
+  <section class="card placeholder-card">
+    <h3>Assessments and results</h3>
+    <p>Attend pending assessments and review your attempt history.</p>
+    <div class="page-actions">
+      <a class="btn btn-primary btn-small" href="{{ url_for('employee.assessments') }}">Go to Assessments</a>
+      <a class="btn btn-ghost btn-small" href="{{ url_for('employee.results') }}">My Results</a>
+    </div>
+  </section>
   <section class="card placeholder-card"><h3>Certificates and reminders</h3><p>Your certificates and renewal notices.</p><span class="soon-badge">Coming soon</span></section>
 </div>
 {% endblock %}

@@ -53,6 +53,13 @@
     </div>
     <div class="card-footer">
       <a class="btn btn-primary btn-small" href="{{ url_for('employee.course_detail', enrollment_id=c.id) }}">{{ c.action_label }}</a>
+      {% if c.status == "learning_completed" and c.assessment_ready %}
+        <a class="btn btn-ghost btn-small" href="{{ url_for('employee.assessment_attend', enrollment_id=c.id) }}">
+          {{ "Retry Assessment" if c.attempt_count > 0 else "Take Assessment" }}
+        </a>
+      {% elif c.status == "completed" and c.passing_result_id %}
+        <a class="btn btn-ghost btn-small" href="{{ url_for('employee.result_detail', result_id=c.passing_result_id) }}">View Result</a>
+      {% endif %}
     </div>
   </article>
   {% endfor %}

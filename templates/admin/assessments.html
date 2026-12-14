@@ -1,40 +1,73 @@
 {% extends "base.html" %}
-{% from "admin/_macros.html" import category_tag, readiness_tag %}
+{% from "admin/_macros.html" import category_tag %}
 {% block title %}Assessments{% endblock %}
 
 {% block content %}
-<div class="page-header">
-  <h1 class="page-title">Assessments</h1>
-  <p class="page-subtitle">One multiple-choice assessment per course.</p>
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Assessments</h1>
+    <p class="page-subtitle">Configure assessments and passing scores for learning modules.</p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('admin.results') }}">View Assessment Results</a>
 </div>
 
+{% if rows %}
 <section class="card">
-  {% if rows %}
-  <div class="table-wrap">
-    <table class="data-table">
-      <thead><tr>
-        <th scope="col">Course</th><th scope="col">Category</th><th scope="col">Assessment</th>
-        <th scope="col">Pass mark</th><th scope="col">Questions</th><th scope="col">Attempts</th>
-        <th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th>
-      </tr></thead>
-      <tbody>
-      {% for c in rows %}
+  <div class="table-responsive">
+    <table class="table">
+      <thead>
         <tr>
-          <td>{{ c.title }}</td>
-          <td>{{ category_tag(c.category) }}</td>
-          <td>{{ c.assessment_title or "Not configured" }}</td>
-          <td>{% if c.assessment_id %}{{ c.passing_score }}%{% else %}-{% endif %}</td>
-          <td>{{ c.question_count if c.assessment_id else "-" }}</td>
-          <td>{{ c.attempt_count if c.assessment_id else "-" }}</td>
-          <td>{{ readiness_tag(c) }}</td>
-          <td><a class="btn btn-ghost btn-small" href="{{ url_for('admin.assessment_configure', course_id=c.id) }}">{{ "Configure" if c.assessment_id else "Create" }}</a></td>
+          <th>Course</th>
+          <th>Assessment</th>
+          <th>Passing Score</th>
+          <th>Questions</th>
+          <th>Attempts</th>
+          <th>Status</th>
+          <th>Action</th>
         </tr>
-      {% endfor %}
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td>
+            <strong>{{ row.title }}</strong><br>
+            {{ category_tag(row.category) }}
+          </td>
+          <td>{{ row.assessment_title or "Not configured" }}</td>
+          <td>{% if row.assessment_id %}{{ row.passing_score }}%{% else %}&mdash;{% endif %}</td>
+          <td>{% if row.assessment_id %}{{ row.question_count }}{% else %}&mdash;{% endif %}</td>
+          <td>{{ row.attempt_count }}</td>
+          <td>
+            {% if row.lock_reason %}
+              <span class="tag tag-pending">Locked</span>
+            {% elif row.assessment_id and row.question_count > 0 %}
+              <span class="tag tag-completed">Ready</span>
+            {% elif row.assessment_id %}
+              <span class="tag tag-not_started">Needs questions</span>
+            {% else %}
+              <span class="tag tag-not_started">No assessment</span>
+            {% endif %}
+          </td>
+          <td>
+            <a class="btn btn-ghost btn-small" href="{{ url_for('admin.assessment_configure', course_id=row.id) }}">
+              {% if row.lock_reason %}
+                View
+              {% elif row.assessment_id %}
+                Configure
+              {% else %}
+                Create
+              {% endif %}
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
       </tbody>
     </table>
   </div>
-  {% else %}
-    <p class="empty-state">Create a course first, then configure its assessment.</p>
-  {% endif %}
 </section>
+{% else %}
+<section class="card">
+  <p class="empty-state">No courses have been created yet.</p>
+</section>
+{% endif %}
 {% endblock %}

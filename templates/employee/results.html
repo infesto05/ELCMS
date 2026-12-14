@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}My Results{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">My Results</h1>
+    <p class="page-subtitle">Your assessment attempt history.</p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('employee.assessments') }}">Go to Assessments</a>
+</div>
+
+{% if results %}
+<section class="card">
+  <div class="table-responsive">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Course</th>
+          <th>Assessment</th>
+          <th>Attempt Date (UTC)</th>
+          <th>Score</th>
+          <th>Correct / Total</th>
+          <th>Passing Score</th>
+          <th>Status</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in results %}
+        <tr data-result-id="{{ r.id }}">
+          <td><strong>{{ r.course_title }}</strong></td>
+          <td>{{ r.assessment_title }}</td>
+          <td>{{ r.attempted_at }}</td>
+          <td>{{ "%.1f"|format(r.score) }}%</td>
+          <td>{{ r.correct_answers }} / {{ r.total_questions }}</td>
+          <td>{{ r.passing_score }}%</td>
+          <td>
+            {% if r.passed %}
+              <span class="tag tag-completed">Passed</span>
+            {% else %}
+              <span class="tag tag-overdue">Failed</span>
+            {% endif %}
+          </td>
+          <td>
+            <a class="btn btn-ghost btn-small" href="{{ url_for('employee.result_detail', result_id=r.id) }}">View</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% else %}
+<section class="card">
+  <p class="empty-state">You have not submitted any assessments yet.</p>
+</section>
+{% endif %}
+{% endblock %}

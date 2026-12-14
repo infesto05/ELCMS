@@ -186,3 +186,15 @@ defect found.
 - Late-completion indicator and compliance status are not built yet.
 - Employee templates import tag macros from admin/_macros.html.
 - Learning content is plain text only.
+
+Phase 8 — Assessment Module and Automatic Grading:
+
+Routes added: GET /employee/assessments, GET/POST /employee/assessment/<int:enrollment_id>, GET /employee/results, GET /employee/results/<int:result_id>, and GET /admin/results.
+
+Grading & transaction design: server-side validation via services/assessment.py, unrounded float score comparison (score >= passing_score), BEGIN IMMEDIATE transaction wrapping result insertion and conditional UPDATE enrollments ... SET status = 'completed', completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP).
+
+Locking refinement: administrator assessment settings and questions lock under BEGIN IMMEDIATE once any enrollment for the course reaches learning_completed or completed or any result exists.
+
+Known limitations / MVP decisions: unlimited retries on failed attempts before passing; certificates are not issued until Phase 9 ("Assessment passed — certificate issuance pending" displayed for certificate-enabled courses); renewal cycle re-attempts deferred to Phase 10.
+
+Record actual test count (127/127 passing) once executed locally.

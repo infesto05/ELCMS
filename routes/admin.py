@@ -498,6 +498,7 @@ def course_edit(course_id):
     return redirect(url_for("admin.course_detail", course_id=course_id))
 
 
+
 # ---------------------------------------------------------------------------
 # Assessments and questions
 # ---------------------------------------------------------------------------
@@ -507,9 +508,32 @@ def _get_assessment(db, course_id):
         "WHERE course_id = ?", (course_id,)).fetchone()
 
 
-def _assessment_has_results(db, assessment_id):
-    return db.execute("SELECT 1 FROM results WHERE assessment_id = ? LIMIT 1",
-                      (assessment_id,)).fetchone() is not None
+def _assessment_lock_reason(db, course_id, assessment_id=None):
+    """Return lock reason string if assessment/questions are locked, else None.
+
+    Locked when:
+    - Any result exists for the assessment; OR
+    - Any enrollment for the course has status 'learning_completed' or 'completed'.
+    """
+    if assessment_id is not None:
+        if db.execute(
+            "SELECT 1 FROM results WHERE assessment_id = ? LIMIT 1",
+            (assessment_id,),
+        ).fetchone():
+            return ("Attempts exist for this assessment, so its settings and "
+                    "questions can no longer be changed.")
+
+    progressed = db.execute(
+        "SELECT COUNT(*) FROM enrollments "
+        "WHERE course_id = ? AND status IN ('learning_completed', 'completed')",
+        (course_id,),
+    ).fetchone()[0]
+    if progressed:
+        who = ("1 assigned employee has" if progressed == 1
+               else f"{progressed} assigned employees have")
+        return (f"{who} completed learning for this course, so the assessment "
+                "and its questions are locked.")
+    return None
 
 
 def _enrollment_count(db, course_id):
@@ -537,13 +561,15 @@ def _read_question_form():
 
 def _render_assessment_page(db, course, assessment, values=None, errors=None,
                             qvalues=None, qerrors=None, status=200):
-    questions, has_results = [], False
+    questions = []
+    lock_reason = _assessment_lock_reason(
+        db, course["id"], assessment["id"] if assessment else None
+    )
     if assessment:
         questions = db.execute(
             "SELECT id, question_text, option_a, option_b, option_c, option_d, "
             "correct_option FROM questions WHERE assessment_id = ? ORDER BY id",
             (assessment["id"],)).fetchall()
-        has_results = _assessment_has_results(db, assessment["id"])
     if values is None:
         values = ({"title": assessment["title"],
                    "passing_score": str(assessment["passing_score"])}
@@ -552,7 +578,8 @@ def _render_assessment_page(db, course, assessment, values=None, errors=None,
                    "passing_score": "70"})
     return render_template(
         "admin/assessment_form.html", course=course, assessment=assessment,
-        questions=questions, has_results=has_results,
+        questions=questions, has_results=bool(lock_reason),
+        lock_reason=lock_reason,
         has_enrollments=_enrollment_count(db, course["id"]) > 0,
         values=values, errors=errors or {},
         qvalues=qvalues or {}, qerrors=qerrors or {}), status
@@ -561,8 +588,13 @@ def _render_assessment_page(db, course, assessment, values=None, errors=None,
 @bp.route("/assessments")
 @admin_required
 def assessments():
-    return render_template("admin/assessments.html",
-                           rows=_overview(database.get_db()))
+    db = database.get_db()
+    rows = _overview(db)
+    for row in rows:
+        row["lock_reason"] = _assessment_lock_reason(
+            db, row["id"], row["assessment_id"]
+        )
+    return render_template("admin/assessments.html", rows=rows)
 
 
 @bp.route("/assessments/<int:course_id>", methods=("GET", "POST"))
@@ -570,7 +602,7 @@ def assessments():
 def assessment_configure(course_id):
     db = database.get_db()
     course = _get_course_or_404(db, course_id)
-    assessment = _get_assessment(db, course_id)   # belongs to this course by query
+    assessment = _get_assessment(db, course_id)
     if request.method == "GET":
         return _render_assessment_page(db, course, assessment)
 
@@ -589,17 +621,29 @@ def assessment_configure(course_id):
 
     here = redirect(url_for("admin.assessment_configure", course_id=course_id))
     try:
+        db.execute("BEGIN IMMEDIATE")
+        course = db.execute("SELECT * FROM courses WHERE id = ?",
+                            (course_id,)).fetchone()
+        if course is None:
+            db.rollback()
+            abort(404)
+        assessment = _get_assessment(db, course_id)
+        lock_reason = _assessment_lock_reason(
+            db, course_id, assessment["id"] if assessment else None
+        )
+        if lock_reason:
+            db.rollback()
+            flash(lock_reason, "danger")
+            return here
+
         if assessment:
-            if _assessment_has_results(db, assessment["id"]):
-                flash("Attempts exist for this assessment, so it can no longer "
-                      "be changed.", "danger")
-                return here
             db.execute("UPDATE assessments SET title = ?, passing_score = ? "
                        "WHERE id = ? AND course_id = ?",
                        (values["title"], score, assessment["id"], course_id))
             message = "Assessment settings updated."
         else:
             if _enrollment_count(db, course_id) > 0:
+                db.rollback()
                 flash("This course already has assignments. Configure "
                       "assessments before assigning training.", "danger")
                 return here
@@ -607,8 +651,9 @@ def assessment_configure(course_id):
                        "VALUES (?, ?, ?)", (course_id, values["title"], score))
             message = "Assessment created. Now add its questions."
         db.commit()
-    except sqlite3.IntegrityError:
-        db.rollback()
+    except sqlite3.Error:
+        if db.in_transaction:
+            db.rollback()
         flash("The assessment could not be saved.", "danger")
         return here
     flash(message, "success")
@@ -624,15 +669,23 @@ def assessment_question_add(course_id):
     if assessment is None:
         abort(404)
     here = redirect(url_for("admin.assessment_configure", course_id=course_id))
-    if _assessment_has_results(db, assessment["id"]):
-        flash("Attempts exist for this assessment, so questions can no longer "
-              "be added.", "danger")
-        return here
+
     values, errors = _read_question_form()
     if errors:
         return _render_assessment_page(db, course, assessment, qvalues=values,
                                        qerrors=errors, status=400)
     try:
+        db.execute("BEGIN IMMEDIATE")
+        assessment = _get_assessment(db, course_id)
+        if assessment is None:
+            db.rollback()
+            abort(404)
+        lock_reason = _assessment_lock_reason(db, course_id, assessment["id"])
+        if lock_reason:
+            db.rollback()
+            flash(lock_reason, "danger")
+            return here
+
         db.execute(
             "INSERT INTO questions (assessment_id, question_text, option_a, "
             "option_b, option_c, option_d, correct_option) "
@@ -641,8 +694,9 @@ def assessment_question_add(course_id):
              values["option_b"], values["option_c"], values["option_d"],
              values["correct_option"]))
         db.commit()
-    except sqlite3.IntegrityError:
-        db.rollback()
+    except sqlite3.Error:
+        if db.in_transaction:
+            db.rollback()
         flash("The question could not be saved.", "danger")
         return here
     flash("Question added.", "success")
@@ -670,9 +724,11 @@ def assessment_question_edit(question_id):
     question = _get_question_or_404(db, question_id)
     back = redirect(url_for("admin.assessment_configure",
                             course_id=question["course_id"]))
-    if _assessment_has_results(db, question["assessment_id"]):
-        flash("Attempts exist for this assessment, so questions can no longer "
-              "be edited.", "danger")
+    lock_reason = _assessment_lock_reason(
+        db, question["course_id"], question["assessment_id"]
+    )
+    if lock_reason:
+        flash(lock_reason, "danger")
         return back
     if request.method == "GET":
         return render_template("admin/question_form.html", question=question,
@@ -682,6 +738,16 @@ def assessment_question_edit(question_id):
         return render_template("admin/question_form.html", question=question,
                                values=values, errors=errors), 400
     try:
+        db.execute("BEGIN IMMEDIATE")
+        question = _get_question_or_404(db, question_id)
+        lock_reason = _assessment_lock_reason(
+            db, question["course_id"], question["assessment_id"]
+        )
+        if lock_reason:
+            db.rollback()
+            flash(lock_reason, "danger")
+            return back
+
         db.execute(
             "UPDATE questions SET question_text = ?, option_a = ?, option_b = ?, "
             "option_c = ?, option_d = ?, correct_option = ? "
@@ -690,8 +756,9 @@ def assessment_question_edit(question_id):
              values["option_c"], values["option_d"], values["correct_option"],
              question_id, question["assessment_id"]))
         db.commit()
-    except sqlite3.IntegrityError:
-        db.rollback()
+    except sqlite3.Error:
+        if db.in_transaction:
+            db.rollback()
         flash("The question could not be saved.", "danger")
         return back
     flash("Question updated.", "success")
@@ -705,22 +772,32 @@ def assessment_question_delete(question_id):
     question = _get_question_or_404(db, question_id)
     back = redirect(url_for("admin.assessment_configure",
                             course_id=question["course_id"]))
-    if _assessment_has_results(db, question["assessment_id"]):
-        flash("Attempts exist for this assessment, so questions can no longer "
-              "be removed.", "danger")
-        return back
-    remaining = db.execute("SELECT COUNT(*) FROM questions WHERE assessment_id = ?",
-                           (question["assessment_id"],)).fetchone()[0]
-    if remaining <= 1 and _enrollment_count(db, question["course_id"]) > 0:
-        flash("The final question cannot be removed while the course has "
-              "assignments.", "danger")
-        return back
     try:
+        db.execute("BEGIN IMMEDIATE")
+        question = _get_question_or_404(db, question_id)
+        lock_reason = _assessment_lock_reason(
+            db, question["course_id"], question["assessment_id"]
+        )
+        if lock_reason:
+            db.rollback()
+            flash(lock_reason, "danger")
+            return back
+
+        remaining = db.execute(
+            "SELECT COUNT(*) FROM questions WHERE assessment_id = ?",
+            (question["assessment_id"],)).fetchone()[0]
+        if remaining <= 1 and _enrollment_count(db, question["course_id"]) > 0:
+            db.rollback()
+            flash("The final question cannot be removed while the course has "
+                  "assignments.", "danger")
+            return back
+
         db.execute("DELETE FROM questions WHERE id = ? AND assessment_id = ?",
                    (question_id, question["assessment_id"]))
         db.commit()
     except sqlite3.Error:
-        db.rollback()
+        if db.in_transaction:
+            db.rollback()
         flash("The question could not be removed.", "danger")
         return back
     flash("Question removed.", "success")
@@ -817,3 +894,60 @@ def assignments():
         return _render_assignments(400, values, {"course_id": duplicate})
     flash("Training assigned.", "success")
     return redirect(url_for("admin.assignments"))
+
+    # ---------------------------------------------------------------------------
+# Assessment Results (Phase 8 — read-only)
+# ---------------------------------------------------------------------------
+@bp.route("/results")
+@admin_required
+def results():
+    db = database.get_db()
+    f_employee = request.args.get("employee", type=int)
+    f_course = request.args.get("course", type=int)
+    f_outcome = request.args.get("outcome", "")
+
+    where, params = [], []
+    if f_employee:
+        where.append("u.id = ?")
+        params.append(f_employee)
+    if f_course:
+        where.append("c.id = ?")
+        params.append(f_course)
+    if f_outcome == "passed":
+        where.append("r.passed = 1")
+    elif f_outcome == "failed":
+        where.append("r.passed = 0")
+
+    sql = (
+        "SELECT r.id, r.correct_answers, r.total_questions, r.score, "
+        "r.passed, r.attempted_at, "
+        "u.id AS employee_id, u.name AS employee_name, u.department, "
+        "c.id AS course_id, c.title AS course_title, "
+        "a.title AS assessment_title, a.passing_score "
+        "FROM results r "
+        "JOIN enrollments e ON e.id = r.enrollment_id "
+        "JOIN users u ON u.id = e.user_id "
+        "JOIN assessments a ON a.id = r.assessment_id "
+        "JOIN courses c ON c.id = e.course_id "
+    )
+    if where:
+        sql += "WHERE " + " AND ".join(where) + " "
+    sql += "ORDER BY r.attempted_at DESC, r.id DESC"
+    rows = [dict(r) for r in db.execute(sql, params).fetchall()]
+
+    employee_options = db.execute(
+        "SELECT id, name, department FROM users WHERE role = 'employee' "
+        "ORDER BY name COLLATE NOCASE"
+    ).fetchall()
+    course_options = db.execute(
+        "SELECT c.id, c.title FROM courses c "
+        "JOIN assessments a ON a.course_id = c.id "
+        "ORDER BY c.title COLLATE NOCASE"
+    ).fetchall()
+    return render_template(
+        "admin/results.html",
+        rows=rows,
+        employee_options=employee_options,
+        course_options=course_options,
+        filters={"employee": f_employee, "course": f_course, "outcome": f_outcome},
+    )

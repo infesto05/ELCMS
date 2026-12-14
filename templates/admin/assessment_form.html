@@ -14,8 +14,8 @@
   </div>
 </div>
 
-{% if has_results %}
-  <div class="notice" role="note">Attempts exist for this assessment. Its settings and questions are locked to protect historical results.</div>
+{% if lock_reason %}
+  <div class="notice" role="note"><strong>Locked.</strong> {{ lock_reason }}</div>
 {% endif %}
 
 {% if assessment or not has_enrollments %}
