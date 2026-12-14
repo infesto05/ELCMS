@@ -531,7 +531,7 @@ class AssessmentTestCase(unittest.TestCase):
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM results WHERE enrollment_id = ? AND passed = 1", (eid,)), 1)
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM results WHERE enrollment_id = ?", (eid,)), 1)
 
-    def test_30_no_certificate_records_created_in_phase_8(self):
+    def test_30_passing_certificate_enabled_course_issues_certificate(self):
         cid = self.make_course(cert=1, validity=365)
         _, qids = self.make_assessment(cid, passing=50, answers=("A",))
         eid = self.make_enrollment(self.emp_id, cid, "learning_completed")
@@ -539,8 +539,9 @@ class AssessmentTestCase(unittest.TestCase):
         self.as_employee()
         resp = self.post(f"/employee/assessment/{eid}", {f"answer_{qids[0]}": "A"}, token_url="/employee/dashboard")
         follow = self.client.get(resp.headers["Location"]).get_data(as_text=True)
-        self.assertIn("Assessment passed — certificate issuance pending", follow)
-        self.assertEqual(self.scalar("SELECT COUNT(*) FROM certifications"), 0)
+        self.assertIn("certificate issued", follow)
+        self.assertNotIn("certificate issuance pending", follow)
+        self.assertEqual(self.scalar("SELECT COUNT(*) FROM certifications"), 1)
 
 
 if __name__ == "__main__":

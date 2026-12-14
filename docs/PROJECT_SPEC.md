@@ -149,3 +149,5 @@ databases in Git.
   result exists. Title and description stay editable.
 
   Phase 8 functional requirements under Employee Assessment & Results and Administrator Assessment Locking & Results, documenting unlimited failed retries as an MVP rule and server-only grading without exposing correct_option.
+
+  Document Phase 9 certificate issuance rules, expiry/status thresholds, idempotent historical backfill CLI command, and browser print-to-PDF behavior.

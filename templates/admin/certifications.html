@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}Certifications{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Certifications</h1>
+    <p class="page-subtitle">Issued certificates and validity tracking across the organization.</p>
+  </div>
+</div>
+
+<section aria-label="Certificate summary" class="stat-grid">
+  <div class="card stat-card">
+    <span class="stat-value" data-stat="total">{{ stats.total }}</span>
+    <span class="stat-label">Total certificates</span>
+  </div>
+  <div class="card stat-card">
+    <span class="stat-value" data-stat="valid">{{ stats.valid }}</span>
+    <span class="stat-label">Valid (incl. non-expiring)</span>
+  </div>
+  <div class="card stat-card">
+    <span class="stat-value" data-stat="expiring_soon">{{ stats.expiring_soon }}</span>
+    <span class="stat-label">Expiring soon (&le; 30 days)</span>
+  </div>
+  <div class="card stat-card">
+    <span class="stat-value" data-stat="expired">{{ stats.expired }}</span>
+    <span class="stat-label">Expired</span>
+  </div>
+</section>
+
+<form method="get" action="{{ url_for('admin.certifications') }}" class="filter-bar" role="search">
+  <div class="form-group">
+    <label for="f_employee" class="form-label">Employee</label>
+    <select id="f_employee" name="employee" class="form-control">
+      <option value="">All employees</option>
+      {% for emp in employee_options %}
+        <option value="{{ emp.id }}" {% if filters.employee == emp.id %}selected{% endif %}>
+          {{ emp.name }}{% if emp.department %} ({{ emp.department }}){% endif %}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label for="f_course" class="form-label">Course</label>
+    <select id="f_course" name="course" class="form-control">
+      <option value="">All courses</option>
+      {% for c in course_options %}
+        <option value="{{ c.id }}" {% if filters.course == c.id %}selected{% endif %}>{{ c.title }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label for="f_status" class="form-label">Status</label>
+    <select id="f_status" name="status" class="form-control">
+      {% for val, label in [("", "All statuses"), ("valid", "Valid"), ("non_expiring", "Non-expiring"), ("expiring_soon", "Expiring soon"), ("expired", "Expired")] %}
+        <option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <button type="submit" class="btn btn-primary">Filter</button>
+  <a class="btn btn-ghost" href="{{ url_for('admin.certifications') }}">Clear</a>
+</form>
+
+{% if rows %}
+<section class="card">
+  <div class="table-responsive">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Employee</th>
+          <th>Department</th>
+          <th>Course</th>
+          <th>Certificate Code</th>
+          <th>Score</th>
+          <th>Issued Date</th>
+          <th>Expiry Date</th>
+          <th>Remaining Days</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr data-certificate-id="{{ r.id }}">
+          <td><strong>{{ r.employee_name }}</strong></td>
+          <td>{{ r.department or "&mdash;"|safe }}</td>
+          <td>{{ r.course_title }}</td>
+          <td><code>{{ r.certificate_code }}</code></td>
+          <td>{{ "%.1f"|format(r.score) }}%</td>
+          <td>{{ r.issued_date }}</td>
+          <td>{{ r.expiry_date or "Non-expiring" }}</td>
+          <td>
+            {% if r.remaining_days is not none %}
+              {{ r.remaining_days }} days
+            {% else %}
+              &mdash;
+            {% endif %}
+          </td>
+          <td>
+            {% if r.cert_status == "valid" %}
+              <span class="tag tag-completed">Valid</span>
+            {% elif r.cert_status == "non_expiring" %}
+              <span class="tag tag-non_expiring">Non-expiring</span>
+            {% elif r.cert_status == "expiring_soon" %}
+              <span class="tag tag-expiring_soon">Expiring soon</span>
+            {% else %}
+              <span class="tag tag-overdue">Expired</span>
+            {% endif %}
+          </td>
+          <td>
+            <a class="btn btn-ghost btn-small" href="{{ url_for('admin.certificate_detail', certificate_id=r.id) }}">View</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% else %}
+<section class="card">
+  <p class="empty-state">No certificates match the selected filters.</p>
+</section>
+{% endif %}
+{% endblock %}

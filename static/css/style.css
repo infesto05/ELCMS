@@ -270,3 +270,113 @@ textarea.form-control { min-height: 8rem; resize: vertical; }
 .meta-list dt { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .meta-list dd { margin: 0; font-weight: 600; }
 .progress-label { font-size: .78rem; color: var(--muted); margin-top: .25rem; }
+
+/* Phase 9: Certificate presentation, status tags, and print styles */
+.tag-expiring_soon {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.tag-non_expiring {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.certificate-sheet {
+  padding: 1.5rem;
+  background: #ffffff;
+}
+
+.certificate-border {
+  border: 3px double #1e3a5f;
+  border-radius: 6px;
+  padding: 2.25rem 2rem;
+  text-align: center;
+}
+
+.certificate-brand {
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #1e3a5f;
+  margin-bottom: 0.5rem;
+}
+
+.certificate-heading {
+  font-size: 1.85rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0.25rem 0 1.25rem;
+}
+
+.certificate-lead {
+  color: #475569;
+  margin: 0.5rem 0;
+}
+
+.certificate-recipient {
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: #1e3a5f;
+  border-bottom: 1px solid #cbd5e1;
+  display: inline-block;
+  padding: 0.25rem 2rem;
+  margin: 0.25rem 0;
+}
+
+.certificate-dept {
+  font-size: 0.9rem;
+  color: #64748b;
+  margin-bottom: 0.75rem;
+}
+
+.certificate-course {
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: #0f172a;
+  margin: 0.35rem 0 0.75rem;
+}
+
+.certificate-score {
+  font-size: 0.95rem;
+  color: #334155;
+  margin-bottom: 1.5rem;
+}
+
+.certificate-meta {
+  text-align: left;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 1.25rem;
+  margin-top: 1rem;
+}
+
+.certificate-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 600;
+}
+
+@media print {
+  .sidebar,
+  .topbar,
+  .no-print,
+  .flash-stack,
+  .alert {
+    display: none !important;
+  }
+
+  .app-shell,
+  .app-main,
+  .content {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+  }
+
+  .certificate-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+}

@@ -5,7 +5,7 @@
 <div class="page-header-row">
   <div>
     <h1 class="page-title">Assessment Result</h1>
-    <p class="page-subtitle">{{ result.course_title }} &mdash; {{ result.assessment_title }}</p>
+    <p class="page-subtitle">{{ result.course_title }} — {{ result.assessment_title }}</p>
   </div>
   <div class="page-actions">
     <a class="btn btn-ghost" href="{{ url_for('employee.results') }}">Back to My Results</a>
@@ -35,8 +35,10 @@
 
   {% if result.passed %}
     <div class="alert alert-success" role="status">
-      {% if result.certificate_enabled %}
-        <strong>Assessment passed &mdash; certificate issuance pending.</strong> Your training is marked as completed.
+      {% if result.certificate_id %}
+        <strong>Assessment passed — certificate issued ({{ result.certificate_code }}).</strong> Your training is marked as completed.
+      {% elif result.certificate_enabled %}
+        <strong>Assessment passed.</strong> Your training is marked as completed. Check My Certificates for your certificate record.
       {% else %}
         <strong>Assessment passed.</strong> Your training is marked as completed.
       {% endif %}
@@ -48,6 +50,10 @@
   {% endif %}
 
   <div class="page-actions">
+    {% if result.certificate_id %}
+      <a class="btn btn-primary" href="{{ url_for('employee.certificate_detail', certificate_id=result.certificate_id) }}">View Certificate</a>
+      <a class="btn btn-ghost" href="{{ url_for('employee.certifications') }}">My Certificates</a>
+    {% endif %}
     {% if can_retry %}
       <a class="btn btn-primary" href="{{ url_for('employee.assessment_attend', enrollment_id=result.enrollment_id) }}">Retry Assessment</a>
     {% endif %}

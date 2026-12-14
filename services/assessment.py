@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 import sqlite3
 
+from services import certification as certification_service
+
 VALID_OPTIONS = ("A", "B", "C", "D")
 
 
@@ -41,6 +43,8 @@ class SubmissionOutcome:
     total_questions: int
     passing_score: int
     certificate_enabled: bool
+    certificate_id: int | None = None
+    certificate_code: str | None = None
 
 
 def get_assessment_context(db, user_id, enrollment_id):
@@ -267,11 +271,16 @@ def submit_assessment(db, user_id, enrollment_id, form_data):
         )
         result_id = cursor.lastrowid
 
+        issued_cert = None
         if passed == 1:
             _complete_enrollment(db, enrollment_id, user_id)
+            if context["certificate_enabled"]:
+                issued_cert = certification_service.issue_certificate(
+                    db, result_id, user_id=user_id
+                )
 
         db.commit()
-    except AssessmentServiceError:
+    except (AssessmentServiceError, certification_service.CertificationError):
         if db.in_transaction:
             db.rollback()
         raise
@@ -288,4 +297,6 @@ def submit_assessment(db, user_id, enrollment_id, form_data):
         total_questions=total_questions,
         passing_score=context["passing_score"],
         certificate_enabled=bool(context["certificate_enabled"]),
+        certificate_id=issued_cert.id if issued_cert else None,
+        certificate_code=issued_cert.certificate_code if issued_cert else None,
     )

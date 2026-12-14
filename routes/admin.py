@@ -15,6 +15,7 @@ from werkzeug.security import generate_password_hash
 
 import database
 from utils.decorators import admin_required
+from services import certification as certification_service
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -950,4 +951,99 @@ def results():
         employee_options=employee_options,
         course_options=course_options,
         filters={"employee": f_employee, "course": f_course, "outcome": f_outcome},
+    )
+
+    # ---------------------------------------------------------------------------
+# Certifications (Phase 9 — read-only)
+# ---------------------------------------------------------------------------
+CERT_STATUSES = ("valid", "non_expiring", "expiring_soon", "expired")
+
+CERTIFICATION_SELECT = (
+    "SELECT cert.id, cert.certificate_code, cert.result_id, "
+    "cert.issued_date, cert.expiry_date, "
+    "r.score, r.correct_answers, r.total_questions, "
+    "u.id AS employee_id, u.name AS employee_name, u.department, "
+    "c.id AS course_id, c.title AS course_title, c.category AS course_category, "
+    "a.title AS assessment_title "
+    "FROM certifications cert "
+    "JOIN results r ON r.id = cert.result_id "
+    "JOIN enrollments e ON e.id = r.enrollment_id "
+    "JOIN users u ON u.id = e.user_id "
+    "JOIN courses c ON c.id = e.course_id "
+    "JOIN assessments a ON a.id = r.assessment_id "
+)
+
+
+def _enrich_certificate(row):
+    item = dict(row)
+    item["cert_status"], item["remaining_days"] = (
+        certification_service.calculate_certificate_status(item["expiry_date"])
+    )
+    return item
+
+
+@bp.route("/certifications")
+@admin_required
+def certifications():
+    db = database.get_db()
+    f_employee = request.args.get("employee", type=int)
+    f_course = request.args.get("course", type=int)
+    f_status = request.args.get("status", "")
+
+    all_rows = db.execute(
+        CERTIFICATION_SELECT + "ORDER BY cert.issued_date DESC, cert.id DESC"
+    ).fetchall()
+    all_items = [_enrich_certificate(r) for r in all_rows]
+
+    # Mutually exclusive summary counts across all issued certificates.
+    stats = {
+        "total": len(all_items),
+        "valid": sum(
+            1 for i in all_items if i["cert_status"] in ("valid", "non_expiring")
+        ),
+        "expiring_soon": sum(
+            1 for i in all_items if i["cert_status"] == "expiring_soon"
+        ),
+        "expired": sum(1 for i in all_items if i["cert_status"] == "expired"),
+    }
+
+    rows = [
+        item
+        for item in all_items
+        if (not f_employee or item["employee_id"] == f_employee)
+        and (not f_course or item["course_id"] == f_course)
+        and (f_status not in CERT_STATUSES or item["cert_status"] == f_status)
+    ]
+
+    employee_options = db.execute(
+        "SELECT id, name, department FROM users WHERE role = 'employee' "
+        "ORDER BY name COLLATE NOCASE"
+    ).fetchall()
+    course_options = db.execute(
+        "SELECT id, title FROM courses WHERE certificate_enabled = 1 "
+        "ORDER BY title COLLATE NOCASE"
+    ).fetchall()
+    return render_template(
+        "admin/certifications.html",
+        rows=rows,
+        stats=stats,
+        employee_options=employee_options,
+        course_options=course_options,
+        filters={"employee": f_employee, "course": f_course, "status": f_status},
+    )
+
+
+@bp.route("/certifications/<int:certificate_id>")
+@admin_required
+def certificate_detail(certificate_id):
+    db = database.get_db()
+    row = db.execute(
+        CERTIFICATION_SELECT + "WHERE cert.id = ?",
+        (certificate_id,),
+    ).fetchone()
+    if row is None:
+        abort(404)
+    return render_template(
+        "admin/certificate_detail.html",
+        cert=_enrich_certificate(row),
     )

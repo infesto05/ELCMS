@@ -198,3 +198,17 @@ Locking refinement: administrator assessment settings and questions lock under B
 Known limitations / MVP decisions: unlimited retries on failed attempts before passing; certificates are not issued until Phase 9 ("Assessment passed — certificate issuance pending" displayed for certificate-enabled courses); renewal cycle re-attempts deferred to Phase 10.
 
 Record actual test count (127/127 passing) once executed locally.
+
+Append Phase 9 — Certificate Issuance and Tracking:
+
+Added services/certification.py with 8-point relational eligibility verification, ELCMS-<UUID4> code generation, UTC date calculation (issued_date = UTC completion/attempt date, expiry_date = issued_date + validity_days or NULL), and shared status calculation (non_expiring, expired, expiring_soon 0–30 days inclusive, valid >30 days).
+
+Integrated certificate issuance atomically into services/assessment.py (BEGIN IMMEDIATE), rolling back result, enrollment update, and certificate insertion together on failure.
+
+Added explicit idempotent CLI command flask --app app backfill-certificates without startup side effects.
+
+Added employee routes (GET /employee/certifications, GET /employee/certifications/<int:certificate_id>) and read-only admin routes (GET /admin/certifications, GET /admin/certifications/<int:certificate_id>), plus browser @media print Save-as-PDF support.
+
+Known limitations: renewal cycles (renewal_started_at), renewal reminders, and compliance analytics are deferred to Phase 10.
+
+Record actual test suite count (153/153 passing: 25 auth + 35 admin + 37 employee + 30 assessment + 26 certification) and Emma's backfilled certificate verification after local execution.

@@ -31,7 +31,7 @@
   <div class="card stat-card"><span class="stat-value" data-stat="overdue">{{ stats.overdue }}</span><span class="stat-label">Overdue</span></div>
   <div class="card stat-card">
     <span class="stat-value" data-stat="completion_pct">{{ "%.1f"|format(stats.completion_pct) }}%</span>
-    <span class="stat-label">Training completion (completed &divide; assigned)</span>
+    <span class="stat-label">Training completion (completed ÷ assigned)</span>
     <progress class="meter" max="100" value="{{ stats.completion_pct }}" aria-label="Training completion">{{ "%.1f"|format(stats.completion_pct) }}%</progress>
   </div>
 </section>
@@ -65,6 +65,13 @@
       <a class="btn btn-ghost btn-small" href="{{ url_for('employee.results') }}">My Results</a>
     </div>
   </section>
-  <section class="card placeholder-card"><h3>Certificates and reminders</h3><p>Your certificates and renewal notices.</p><span class="soon-badge">Coming soon</span></section>
+  <section class="card placeholder-card">
+    <h3>Certificates and reminders</h3>
+    <p>View earned certificates. Renewal reminders arrive in Phase 10.</p>
+    <div class="page-actions">
+      <a class="btn btn-primary btn-small" href="{{ url_for('employee.certifications') }}">My Certificates</a>
+      <span class="soon-badge">Reminders: Coming soon</span>
+    </div>
+  </section>
 </div>
 {% endblock %}

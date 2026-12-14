@@ -44,6 +44,9 @@
           </td>
           <td>
             <a class="btn btn-ghost btn-small" href="{{ url_for('employee.result_detail', result_id=r.id) }}">View</a>
+            {% if r.certificate_id %}
+              <a class="btn btn-primary btn-small" href="{{ url_for('employee.certificate_detail', certificate_id=r.certificate_id) }}">Certificate</a>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}

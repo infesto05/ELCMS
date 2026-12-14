@@ -54,14 +54,14 @@
             {{ nav_item("admin.assignments", "Assignments", "admin.assignment") }}
             {{ nav_item("admin.assessments", "Assessments", "admin.assessment") }}
             {{ nav_item("admin.results", "Results", "admin.result") }}
-            {{ nav_soon("Certifications") }}
+            {{ nav_item("admin.certifications", "Certifications", "admin.certification") }}
             {{ nav_soon("Analytics") }}
           {% else %}
             {{ nav_item("employee.dashboard", "Dashboard") }}
             {{ nav_item("employee.courses", "My Learning", "employee.course") }}
             {{ nav_item("employee.assessments", "Assessments", "employee.assessment") }}
             {{ nav_item("employee.results", "My Results", "employee.result") }}
-            {{ nav_soon("My Certificates") }}
+            {{ nav_item("employee.certifications", "My Certificates", "employee.certification") }}
             {{ nav_soon("Reminders") }}
           {% endif %}
           <li>

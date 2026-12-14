@@ -1,4 +1,4 @@
-"""Employee Blueprint (Phases 7–8): dashboard, My Learning, assessments, results.
+"""Employee Blueprint (Phases 7–9): dashboard, My Learning, assessments, results, certifications.
 
 Every route uses @employee_required. Every enrollment and result query is
 filtered by g.user["id"], so one employee can never read or change another's
@@ -10,7 +10,7 @@ Allowed status transitions (enforced by conditional UPDATEs):
     in_progress        -> learning_completed   (Complete, course has a ready assessment)
     in_progress        -> completed            (Complete, no assessment, no certificate)
     learning_completed -> completed            (Pass assessment in Phase 8)
-Nothing ever moves backwards. Certificates come in Phase 9.
+Nothing ever moves backwards.
 """
 import sqlite3
 from datetime import date
@@ -20,6 +20,7 @@ from flask import (Blueprint, abort, flash, g, redirect, render_template,
 
 import database
 from services import assessment as assessment_service
+from services import certification as certification_service
 from utils.decorators import employee_required
 
 bp = Blueprint("employee", __name__, url_prefix="/employee")
@@ -51,6 +52,12 @@ COLUMNS = (
     " ORDER BY r.attempted_at DESC, r.id DESC LIMIT 1) AS latest_score, "
     "(SELECT r.id FROM results r WHERE r.enrollment_id = e.id AND r.passed = 1 "
     " ORDER BY r.attempted_at DESC, r.id DESC LIMIT 1) AS passing_result_id, "
+    "(SELECT cert.id FROM certifications cert "
+    " JOIN results r3 ON r3.id = cert.result_id "
+    " WHERE r3.enrollment_id = e.id ORDER BY cert.id DESC LIMIT 1) AS certificate_id, "
+    "(SELECT cert.certificate_code FROM certifications cert "
+    " JOIN results r3 ON r3.id = cert.result_id "
+    " WHERE r3.enrollment_id = e.id ORDER BY cert.id DESC LIMIT 1) AS certificate_code, "
     + OVERDUE_SQL + " AS overdue "
 )
 FROM_CLAUSE = ("FROM enrollments e JOIN courses c ON c.id = e.course_id "
@@ -332,8 +339,13 @@ def assessment_attend(enrollment_id):
         return redirect(url_for("employee.assessment_attend", enrollment_id=enrollment_id))
 
     if outcome.passed:
-        if outcome.certificate_enabled:
-            flash("Assessment passed — certificate issuance pending.", "success")
+        if outcome.certificate_enabled and outcome.certificate_code:
+            flash(
+                f"Assessment passed! Certificate {outcome.certificate_code} has been issued.",
+                "success",
+            )
+        elif outcome.certificate_enabled:
+            flash("Assessment passed! Your certificate is available in My Certificates.", "success")
         else:
             flash("Assessment passed! Your training is now completed.", "success")
     else:
@@ -355,11 +367,13 @@ def results():
         "r.score, r.passed, r.attempted_at, "
         "e.status AS enrollment_status, "
         "c.title AS course_title, c.certificate_enabled, "
-        "a.title AS assessment_title, a.passing_score "
+        "a.title AS assessment_title, a.passing_score, "
+        "cert.id AS certificate_id, cert.certificate_code "
         "FROM results r "
         "JOIN enrollments e ON e.id = r.enrollment_id "
         "JOIN assessments a ON a.id = r.assessment_id "
         "JOIN courses c ON c.id = e.course_id "
+        "LEFT JOIN certifications cert ON cert.result_id = r.id "
         "WHERE e.user_id = ? "
         "ORDER BY r.attempted_at DESC, r.id DESC",
         (g.user["id"],),
@@ -378,12 +392,14 @@ def result_detail(result_id):
         "e.status AS enrollment_status, "
         "c.title AS course_title, c.certificate_enabled, "
         "a.title AS assessment_title, a.passing_score, "
+        "cert.id AS certificate_id, cert.certificate_code, "
         "(SELECT 1 FROM results r2 WHERE r2.enrollment_id = e.id "
         " AND r2.passed = 1 LIMIT 1) AS has_passed_enrollment "
         "FROM results r "
         "JOIN enrollments e ON e.id = r.enrollment_id "
         "JOIN assessments a ON a.id = r.assessment_id "
         "JOIN courses c ON c.id = e.course_id "
+        "LEFT JOIN certifications cert ON cert.result_id = r.id "
         "WHERE r.id = ? AND e.user_id = ?",
         (result_id, g.user["id"]),
     ).fetchone()
@@ -399,4 +415,70 @@ def result_detail(result_id):
         "employee/result_detail.html",
         result=result,
         can_retry=can_retry,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Certifications (Phase 9)
+# ---------------------------------------------------------------------------
+def _prepare_certificate(row):
+    item = dict(row)
+    item["cert_status"], item["remaining_days"] = (
+        certification_service.calculate_certificate_status(item["expiry_date"])
+    )
+    return item
+
+
+@bp.route("/certifications")
+@employee_required
+def certifications():
+    """Display only certificates belonging to the authenticated employee."""
+    db = database.get_db()
+    rows = db.execute(
+        "SELECT cert.id, cert.certificate_code, cert.result_id, "
+        "cert.issued_date, cert.expiry_date, "
+        "r.score, r.correct_answers, r.total_questions, "
+        "c.title AS course_title, c.category AS course_category, "
+        "a.title AS assessment_title, "
+        "u.name AS employee_name, u.department "
+        "FROM certifications cert "
+        "JOIN results r ON r.id = cert.result_id "
+        "JOIN enrollments e ON e.id = r.enrollment_id "
+        "JOIN courses c ON c.id = e.course_id "
+        "JOIN assessments a ON a.id = r.assessment_id "
+        "JOIN users u ON u.id = e.user_id "
+        "WHERE e.user_id = ? "
+        "ORDER BY cert.issued_date DESC, cert.id DESC",
+        (g.user["id"],),
+    ).fetchall()
+    items = [_prepare_certificate(r) for r in rows]
+    return render_template("employee/certifications.html", items=items)
+
+
+@bp.route("/certifications/<int:certificate_id>")
+@employee_required
+def certificate_detail(certificate_id):
+    """Display one Certificate of Completion owned by the authenticated employee."""
+    db = database.get_db()
+    row = db.execute(
+        "SELECT cert.id, cert.certificate_code, cert.result_id, "
+        "cert.issued_date, cert.expiry_date, "
+        "r.score, r.correct_answers, r.total_questions, "
+        "c.title AS course_title, c.category AS course_category, "
+        "a.title AS assessment_title, "
+        "u.name AS employee_name, u.department "
+        "FROM certifications cert "
+        "JOIN results r ON r.id = cert.result_id "
+        "JOIN enrollments e ON e.id = r.enrollment_id "
+        "JOIN courses c ON c.id = e.course_id "
+        "JOIN assessments a ON a.id = r.assessment_id "
+        "JOIN users u ON u.id = e.user_id "
+        "WHERE cert.id = ? AND e.user_id = ?",
+        (certificate_id, g.user["id"]),
+    ).fetchone()
+    if row is None:
+        abort(404)
+    return render_template(
+        "employee/certificate_detail.html",
+        cert=_prepare_certificate(row),
     )

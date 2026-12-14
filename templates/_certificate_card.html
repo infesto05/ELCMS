@@ -1,0 +1,47 @@
+<article class="card certificate-sheet" aria-label="Certificate of Completion">
+  <div class="certificate-border">
+    <div class="certificate-brand">ELCMS &mdash; Employee Learning &amp; Compliance Management System</div>
+    <h2 class="certificate-heading">Certificate of Completion</h2>
+    <p class="certificate-lead">This certifies that</p>
+    <div class="certificate-recipient">{{ cert.employee_name }}</div>
+    {% if cert.department %}
+      <div class="certificate-dept">Department: {{ cert.department }}</div>
+    {% endif %}
+    <p class="certificate-lead">has successfully completed the training module</p>
+    <div class="certificate-course">{{ cert.course_title }}</div>
+    <p class="certificate-score">
+      Assessment: <strong>{{ cert.assessment_title }}</strong> &bull;
+      Score Achieved: <strong>{{ "%.1f"|format(cert.score) }}%</strong>
+      ({{ cert.correct_answers }}/{{ cert.total_questions }})
+    </p>
+
+    <dl class="profile-list certificate-meta">
+      <div>
+        <dt>Certificate ID</dt>
+        <dd class="certificate-code">{{ cert.certificate_code }}</dd>
+      </div>
+      <div>
+        <dt>Issue Date (UTC)</dt>
+        <dd>{{ cert.issued_date }}</dd>
+      </div>
+      <div>
+        <dt>Expiry Date</dt>
+        <dd>{{ cert.expiry_date or "Non-expiring" }}</dd>
+      </div>
+      <div>
+        <dt>Status</dt>
+        <dd>
+          {% if cert.cert_status == "valid" %}
+            <span class="tag tag-completed">Valid ({{ cert.remaining_days }} days left)</span>
+          {% elif cert.cert_status == "non_expiring" %}
+            <span class="tag tag-non_expiring">Non-expiring</span>
+          {% elif cert.cert_status == "expiring_soon" %}
+            <span class="tag tag-expiring_soon">Expiring soon ({{ cert.remaining_days }} days left)</span>
+          {% else %}
+            <span class="tag tag-overdue">Expired</span>
+          {% endif %}
+        </dd>
+      </div>
+    </dl>
+  </div>
+</article>

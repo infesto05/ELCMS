@@ -57,8 +57,12 @@
         <a class="btn btn-ghost btn-small" href="{{ url_for('employee.assessment_attend', enrollment_id=c.id) }}">
           {{ "Retry Assessment" if c.attempt_count > 0 else "Take Assessment" }}
         </a>
-      {% elif c.status == "completed" and c.passing_result_id %}
-        <a class="btn btn-ghost btn-small" href="{{ url_for('employee.result_detail', result_id=c.passing_result_id) }}">View Result</a>
+      {% elif c.status == "completed" %}
+        {% if c.certificate_id %}
+          <a class="btn btn-ghost btn-small" href="{{ url_for('employee.certificate_detail', certificate_id=c.certificate_id) }}">Certificate</a>
+        {% elif c.passing_result_id %}
+          <a class="btn btn-ghost btn-small" href="{{ url_for('employee.result_detail', result_id=c.passing_result_id) }}">View Result</a>
+        {% endif %}
       {% endif %}
     </div>
   </article>

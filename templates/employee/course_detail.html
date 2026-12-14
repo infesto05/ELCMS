@@ -64,19 +64,22 @@
   {% else %}
     <div class="alert alert-success" role="status">
       This training is completed.
-      {% if course.certificate_enabled %}
-        Assessment passed — certificate issuance pending.
+      {% if course.certificate_code %}
+        Certificate issued: <strong>{{ course.certificate_code }}</strong>.
       {% endif %}
     </div>
-    {% if course.has_assessment %}
-      <div class="page-actions">
+    <div class="page-actions">
+      {% if course.certificate_id %}
+        <a class="btn btn-primary" href="{{ url_for('employee.certificate_detail', certificate_id=course.certificate_id) }}">View Certificate</a>
+      {% endif %}
+      {% if course.has_assessment %}
         {% if course.passing_result_id %}
           <a class="btn btn-ghost" href="{{ url_for('employee.result_detail', result_id=course.passing_result_id) }}">View Passing Result</a>
         {% else %}
           <a class="btn btn-ghost" href="{{ url_for('employee.results') }}">View Results</a>
         {% endif %}
-      </div>
-    {% endif %}
+      {% endif %}
+    </div>
   {% endif %}
 </section>
 

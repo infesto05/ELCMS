@@ -7,6 +7,7 @@ from flask_wtf.csrf import CSRFProtect
 
 import database
 from routes import admin, auth, employee
+from services import certification  # <-- 1. Added import here
 
 # Created once at module level, attached to the app inside create_app().
 csrf = CSRFProtect()
@@ -46,6 +47,7 @@ def create_app(test_config=None):
 
     csrf.init_app(app)       # CSRF protection for all state-changing requests
     database.init_app(app)   # DB teardown + `flask init-db` command
+    certification.init_app(app)  # <-- 2. Added CLI registration here
 
     # Blueprints. The auth blueprint also registers the function that loads
     # the current user (g.user) before every request.

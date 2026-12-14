@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Certificate {{ cert.certificate_code }}{% endblock %}
+
+{% block content %}
+<div class="page-header-row no-print">
+  <div>
+    <h1 class="page-title">Certificate Record</h1>
+    <p class="page-subtitle">{{ cert.employee_name }} &mdash; {{ cert.course_title }}</p>
+  </div>
+  <div class="page-actions">
+    <button type="button" class="btn btn-primary" onclick="window.print()">Print Certificate</button>
+    <a class="btn btn-ghost" href="{{ url_for('admin.certifications') }}">Back to Certifications</a>
+  </div>
+</div>
+
+{% include "_certificate_card.html" %}
+{% endblock %}
