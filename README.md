@@ -6,6 +6,13 @@ Built as a hiring-assessment prototype.
 
 **Status:** Phase 4 complete (project foundation and database). Login,
 dashboards, assessments, certificates and analytics are not implemented yet.
+ Phase 5 complete (authentication and role-based access).
+Employee/course management, learning, assessments, certificates and analytics
+are not implemented yet.
+## Running the tests (uses a temporary database)
+```cmd
+python -m unittest tests.test_auth -v
+```
 
 ## Tech stack
 Python Flask, SQLite (sqlite3), Jinja2, Bootstrap 5, Chart.js,
@@ -33,6 +40,7 @@ Open http://127.0.0.1:5000/ and http://127.0.0.1:5000/health.
 | Employee | alice@example.com | Employee@12345 |
 | Employee | bob@example.com   | Employee@12345 |
 | Employee | carol@example.com | Employee@12345 |
+  Employee |david@example.com | Employee@12345  |
 
 These accounts exist only for local demonstration. Never reuse them in a real
 deployment.

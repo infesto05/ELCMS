@@ -26,6 +26,7 @@ EMPLOYEES = [
     ("Alice Johnson", "alice@example.com", EMPLOYEE_PASSWORD, "employee", "IT"),
     ("Bob Smith",     "bob@example.com",   EMPLOYEE_PASSWORD, "employee", "Finance"),
     ("Carol Davis",   "carol@example.com", EMPLOYEE_PASSWORD, "employee", "HR"),
+    ("David Lee", "david@example.com", EMPLOYEE_PASSWORD, "employee", "Sales"),
 ]
 
 # ---------------------------------------------------------------------------
@@ -260,6 +261,7 @@ ASSIGNMENTS = [
     ("bob@example.com",   "Python Fundamentals", 60),
     ("alice@example.com", "SQL Fundamentals", 75),
     ("carol@example.com", "SQL Fundamentals", None),
+    ("david@example.com", "Data Privacy", 20),
 ]
 
 
@@ -373,9 +375,8 @@ def seed():
     for name, n in counts.items():
         print(f"  {name}: {n}")
     print("\nDemo logins (LOCAL USE ONLY):")
-    print(f"  admin    : admin@example.com / {ADMIN_PASSWORD}")
-    print(f"  employee : alice@example.com, bob@example.com, "
-          f"carol@example.com / {EMPLOYEE_PASSWORD}")
+    print(f"  admin    : {ADMIN[1]} / {ADMIN_PASSWORD}")
+    print(f"  employee : {', '.join(e[1] for e in EMPLOYEES)} / {EMPLOYEE_PASSWORD}")
 
 
 if __name__ == "__main__":

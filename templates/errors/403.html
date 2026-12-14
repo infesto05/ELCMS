@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Access denied{% endblock %}
+
+{% block content %}
+<section class="card error-panel">
+  <p class="error-code">403</p>
+  <h1 class="page-title">Access denied</h1>
+  <p>You do not have permission to view this page.</p>
+  <a class="btn btn-primary" href="{{ home_url }}">
+    {% if g.user %}Back to my dashboard{% else %}Go to sign in{% endif %}
+  </a>
+</section>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Administrator Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Administrator Dashboard</h1>
+  <p class="page-subtitle">Welcome back, {{ g.user["name"] }}.</p>
+</div>
+
+<section class="card profile-card" aria-label="Your account">
+  <dl class="profile-list">
+    <div><dt>Name</dt><dd>{{ g.user["name"] }}</dd></div>
+    <div><dt>Role</dt><dd><span class="role-pill">Administrator</span></dd></div>
+    <div><dt>Email</dt><dd>{{ g.user["email"] }}</dd></div>
+  </dl>
+</section>
+
+<h2 class="section-title">Management areas</h2>
+<div class="placeholder-grid">
+  <section class="card placeholder-card">
+    <h3>Employees</h3>
+    <p>Create and manage employee accounts.</p>
+    <span class="soon-badge">Coming soon</span>
+  </section>
+  <section class="card placeholder-card">
+    <h3>Learning Modules</h3>
+    <p>Create and edit courses and learning material.</p>
+    <span class="soon-badge">Coming soon</span>
+  </section>
+  <section class="card placeholder-card">
+    <h3>Compliance Status</h3>
+    <p>Track mandatory training deadlines and certificate validity.</p>
+    <span class="soon-badge">Coming soon</span>
+  </section>
+  <section class="card placeholder-card">
+    <h3>Performance Analytics</h3>
+    <p>Charts calculated from real assessment records.</p>
+    <span class="soon-badge">Coming soon</span>
+  </section>
+</div>
+{% endblock %}

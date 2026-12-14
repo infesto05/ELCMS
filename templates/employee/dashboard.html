@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}My Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">My Dashboard</h1>
+  <p class="page-subtitle">Welcome, {{ g.user["name"] }}.</p>
+</div>
+
+<section class="card profile-card" aria-label="Your account">
+  <dl class="profile-list">
+    <div><dt>Name</dt><dd>{{ g.user["name"] }}</dd></div>
+    <div><dt>Department</dt><dd>{{ g.user["department"] or "Not specified" }}</dd></div>
+    <div><dt>Role</dt><dd><span class="role-pill">Employee</span></dd></div>
+  </dl>
+</section>
+
+<h2 class="section-title">My learning</h2>
+<div class="placeholder-grid">
+  <section class="card placeholder-card">
+    <h3>Assigned Training</h3>
+    <p>Courses assigned to you, with deadlines.</p>
+    <span class="soon-badge">Coming soon</span>
+  </section>
+  <section class="card placeholder-card">
+    <h3>Assessments</h3>
+    <p>Attempt assessments once learning is complete.</p>
+    <span class="soon-badge">Coming soon</span>
+  </section>
+  <section class="card placeholder-card">
+    <h3>Certifications</h3>
+    <p>Certificates you have earned.</p>
+    <span class="soon-badge">Coming soon</span>
+  </section>
+  <section class="card placeholder-card">
+    <h3>Renewal Reminders</h3>
+    <p>Notices for certificates that are expiring soon.</p>
+    <span class="soon-badge">Coming soon</span>
+  </section>
+</div>
+{% endblock %}

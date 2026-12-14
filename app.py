@@ -2,10 +2,11 @@
 import os
 import sqlite3
 
-from flask import Flask, jsonify
+from flask import Flask, g, jsonify, redirect, render_template, request, url_for
 from flask_wtf.csrf import CSRFProtect
 
 import database
+from routes import admin, auth, employee
 
 # Created once at module level, attached to the app inside create_app().
 csrf = CSRFProtect()
@@ -13,13 +14,23 @@ csrf = CSRFProtect()
 
 def create_app(test_config=None):
     """Build and configure the Flask application."""
-    # instance_relative_config=True -> instance/ folder sits next to app.py
     app = Flask(__name__, instance_relative_config=True)
 
     app.config.from_mapping(
         # Secret key comes from the environment, never from source code.
         SECRET_KEY=os.environ.get("SECRET_KEY"),
         DATABASE=os.path.join(app.instance_path, "elcms.db"),
+        # --- Session cookie hardening ---
+        # HttpOnly: JavaScript cannot read the session cookie.
+        SESSION_COOKIE_HTTPONLY=True,
+        # SameSite=Lax: the cookie is not sent on cross-site POST requests.
+        SESSION_COOKIE_SAMESITE="Lax",
+        # Secure=False because local development uses plain http://.
+        # Browsers refuse to store Secure cookies over http, so enabling it
+        # locally would break login. For an HTTPS deployment, set the
+        # environment variable SESSION_COOKIE_SECURE=1 so the cookie is only
+        # ever sent over HTTPS.
+        SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "0") == "1",
     )
 
     if test_config:
@@ -31,19 +42,23 @@ def create_app(test_config=None):
             "In Windows CMD run: set SECRET_KEY=<your-random-value>"
         )
 
-    # Make sure the instance folder (which holds elcms.db) exists.
     os.makedirs(app.instance_path, exist_ok=True)
 
     csrf.init_app(app)       # CSRF protection for all state-changing requests
     database.init_app(app)   # DB teardown + `flask init-db` command
 
+    # Blueprints. The auth blueprint also registers the function that loads
+    # the current user (g.user) before every request.
+    app.register_blueprint(auth.bp)
+    app.register_blueprint(admin.bp)
+    app.register_blueprint(employee.bp)
+
     @app.route("/")
-    def home():
-        return (
-            "<h1>ELCMS</h1>"
-            "<p>Employee Learning and Compliance Management System "
-            "is running.</p>"
-        )
+    def index():
+        """Send each visitor to the right place."""
+        if g.user is None:
+            return redirect(url_for("auth.login"))
+        return redirect(auth.dashboard_url_for(g.user))
 
     @app.route("/health")
     def health():
@@ -53,6 +68,21 @@ def create_app(test_config=None):
         except sqlite3.Error:
             return jsonify(status="error", database="unavailable"), 503
         return jsonify(status="ok", database="connected")
+
+    @app.after_request
+    def no_cache_for_logged_in_pages(response):
+        """Stop browsers caching logged-in pages, so the Back button after
+        logout does not show a stale dashboard."""
+        if g.get("user") is not None and request.endpoint != "static":
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.errorhandler(403)
+    def forbidden(error):
+        """Friendly access-denied page, with a link that suits the visitor."""
+        user = g.get("user")
+        home_url = auth.dashboard_url_for(user) if user else url_for("auth.login")
+        return render_template("errors/403.html", home_url=home_url), 403
 
     return app
 

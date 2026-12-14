@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+
+{# Replace the whole sidebar layout with a centred login card. #}
+{% block shell %}
+<main class="auth-page">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <span class="brand-mark" aria-hidden="true">E</span>
+      <div>
+        <h1 class="auth-title">ELCMS</h1>
+        <p class="auth-subtitle">Employee Learning &amp; Compliance Management System</p>
+      </div>
+    </div>
+
+    {% include "_flashes.html" %}
+
+    <form method="post" action="{{ url_for('auth.login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="form-group">
+        <label for="email" class="form-label">Email address</label>
+        <input type="email" id="email" name="email" class="form-control"
+               value="{{ email|default('') }}" maxlength="254"
+               autocomplete="username" required autofocus>
+      </div>
+
+      <div class="form-group">
+        <label for="password" class="form-label">Password</label>
+        <div class="password-field">
+          <input type="password" id="password" name="password" class="form-control"
+                 maxlength="128" autocomplete="current-password" required>
+          <button type="button" id="toggle-password" class="toggle-btn"
+                  aria-label="Show password" aria-pressed="false">Show</button>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary w-100">Sign in</button>
+    </form>
+
+    <p class="auth-footnote">Accounts are created by your administrator.</p>
+  </div>
+</main>
+{% endblock %}
