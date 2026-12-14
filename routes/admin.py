@@ -295,14 +295,30 @@ def _get_course_or_404(db, course_id):
     return course
 
 
-def _course_locked(db, course_id):
-    """True once assessment attempts or completed enrollments exist."""
-    return bool(db.execute(
-        "SELECT EXISTS (SELECT 1 FROM results r JOIN assessments a "
-        "                ON a.id = r.assessment_id WHERE a.course_id = ?) "
-        "    OR EXISTS (SELECT 1 FROM enrollments "
-        "                WHERE course_id = ? AND status = 'completed')",
-        (course_id, course_id)).fetchone()[0])
+LOCK_TAIL = (" Learning content, category and certificate settings can no "
+             "longer be changed. Title and description can still be edited.")
+
+
+def _course_lock_reason(db, course_id):
+    """Why the protected fields are locked, or None if they are editable.
+
+    Locked once ANY assessment result exists, or ANY assigned employee has
+    moved beyond not_started (started, finished learning, or completed).
+    """
+    if db.execute(
+            "SELECT 1 FROM results r JOIN assessments a "
+            "ON a.id = r.assessment_id WHERE a.course_id = ? LIMIT 1",
+            (course_id,)).fetchone():
+        return "Assessment attempts exist for this course." + LOCK_TAIL
+    started = db.execute(
+        "SELECT COUNT(*) FROM enrollments "
+        "WHERE course_id = ? AND status != 'not_started'",
+        (course_id,)).fetchone()[0]
+    if started:
+        who = "1 assigned employee has" if started == 1 else \
+            f"{started} assigned employees have"
+        return f"{who} started learning." + LOCK_TAIL
+    return None
 
 
 def _course_values(course):
@@ -371,10 +387,10 @@ def _read_course_form(db, course_id=None, locked_course=None):
 
 
 def _render_course_form(mode, values, errors, status=200, course_id=None,
-                        locked=False):
+                        lock_reason=None):
     return render_template("admin/course_form.html", mode=mode, values=values,
                            errors=errors, course_id=course_id,
-                           locked=locked), status
+                           lock_reason=lock_reason), status
 
 
 @bp.route("/courses")
@@ -423,25 +439,35 @@ def course_detail(course_id):
                          (course_id,)).fetchone()["content"]
     return render_template("admin/course_detail.html", course=overview[0],
                            content=content,
-                           locked=_course_locked(db, course_id))
+                           lock_reason=_course_lock_reason(db, course_id))
 
 
 @bp.route("/courses/<int:course_id>/edit", methods=("GET", "POST"))
 @admin_required
 def course_edit(course_id):
     db = database.get_db()
-    course = _get_course_or_404(db, course_id)
-    locked = _course_locked(db, course_id)
     if request.method == "GET":
-        return _render_course_form("edit", _course_values(course), {},
-                                   course_id=course_id, locked=locked)
+        course = _get_course_or_404(db, course_id)
+        return _render_course_form(
+            "edit", _course_values(course), {}, course_id=course_id,
+            lock_reason=_course_lock_reason(db, course_id))
 
+    # POST: take the write lock BEFORE checking the lock state, so an employee
+    # starting this course at the same moment cannot slip between our check
+    # and our update. (SQLite makes the other request wait for us.)
+    db.execute("BEGIN IMMEDIATE")
+    course = db.execute("SELECT * FROM courses WHERE id = ?",
+                        (course_id,)).fetchone()
+    if course is None:
+        db.rollback()
+        abort(404)
+    reason = _course_lock_reason(db, course_id)
     values, errors, validity = _read_course_form(
-        db, course_id, locked_course=course if locked else None)
+        db, course_id, locked_course=course if reason else None)
 
     # Dead-end guard: enabling certificates on a course that already has
-    # assignments would need an assessment, but assessments cannot be added to
-    # a course that has assignments. So it is refused.
+    # assignments needs an assessment with questions, but assessments cannot be
+    # added once assignments exist. Refuse instead of creating that trap.
     if (not errors and values["certificate_enabled"] == "1"
             and not course["certificate_enabled"]):
         info = _overview(db, course_id)[0]
@@ -451,8 +477,9 @@ def course_edit(course_id):
                 "This course already has assignments and no assessment "
                 "questions, so certificates cannot be enabled.")
     if errors:
+        db.rollback()
         return _render_course_form("edit", values, errors, status=400,
-                                   course_id=course_id, locked=locked)
+                                   course_id=course_id, lock_reason=reason)
     try:
         db.execute(
             "UPDATE courses SET title = ?, description = ?, content = ?, "
@@ -466,7 +493,7 @@ def course_edit(course_id):
         db.rollback()
         errors["title"] = "The course could not be saved. Check the values."
         return _render_course_form("edit", values, errors, status=400,
-                                   course_id=course_id, locked=locked)
+                                   course_id=course_id, lock_reason=reason)
     flash("Course updated.", "success")
     return redirect(url_for("admin.course_detail", course_id=course_id))
 

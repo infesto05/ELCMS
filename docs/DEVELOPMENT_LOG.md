@@ -133,3 +133,48 @@ saved incompletely, causing a blank page; re-saving the full file fixed it.
   the spec); only the non-certificate case can arise.
 - Only the 403 page is custom; 404/400/405 use default pages.
 - Bootstrap still loads from a CDN without SRI.
+
+## Phase 6 approval and decisions
+Phase 6 VERIFIED (60/60 tests; counts users 6, courses 5, enrollments 12,
+assessments 5, questions 25, results 0, certifications 0). Late-completion
+decisions recorded in PROJECT_SPEC.md. Renewal migration still NOT implemented.
+
+## Phase 7: Employee learning module
+**Created:** templates/employee/{courses,course_detail,_macros}.html;
+tests/test_employee.py.
+**Replaced:** routes/employee.py, templates/employee/dashboard.html,
+templates/admin/course_form.html.
+**Edited:** routes/admin.py (_course_lock_reason replaces _course_locked;
+course_edit now runs in BEGIN IMMEDIATE; course_detail and
+_render_course_form pass lock_reason), templates/admin/course_detail.html,
+templates/base.html (My Learning link), static/css/style.css.
+
+**Routes (all @employee_required)**
+| Route | Methods |
+|---|---|
+| /employee/dashboard | GET |
+| /employee/courses | GET (filters: category, status incl. overdue) |
+| /employee/courses/<enrollment_id> | GET (read-only) |
+| /employee/courses/<enrollment_id>/start | POST |
+| /employee/courses/<enrollment_id>/complete | POST |
+
+**Ownership:** every query includes `e.user_id = g.user["id"]`; foreign or
+missing ids return 404. Status, user_id and course_id are never read from forms.
+
+**Transitions:** conditional UPDATEs (see PROJECT_SPEC.md). Complete runs in
+BEGIN IMMEDIATE so configuration reads and the update are consistent; the
+admin course edit takes the same lock before checking whether the course is
+locked.
+
+**Verification status:** PENDING. Code not executed by the assistant. Record
+the discover result (expected 97 tests: 25 auth + 35 admin + 37 employee), the
+manual workflow, and Emma's enrollment row here.
+
+**Known limitations**
+- Assessment configuration is still editable while an employee is in
+  learning_completed (Phase 8 refinement).
+- Overdue flag treats any non-completed enrollment with a past due_date as
+  overdue (Phase 10 will adjust for renewal).
+- Late-completion indicator and compliance status are not built yet.
+- Employee templates import tag macros from admin/_macros.html.
+- Learning content is plain text only.

@@ -1,0 +1,25 @@
+{# Shared by the employee dashboard. Tag macros are reused from the admin set. #}
+{% from "admin/_macros.html" import category_tag, status_tag %}
+
+{% macro deadline_table(items) %}
+<div class="table-wrap">
+  <table class="data-table">
+    <thead><tr>
+      <th scope="col">Course</th><th scope="col">Category</th>
+      <th scope="col">Deadline</th><th scope="col">Status</th>
+      <th scope="col"><span class="visually-hidden">Open</span></th>
+    </tr></thead>
+    <tbody>
+    {% for c in items %}
+      <tr>
+        <td>{{ c.title }}</td>
+        <td>{{ category_tag(c.category) }}</td>
+        <td>{{ c.due_date or "No deadline" }}</td>
+        <td>{{ status_tag(c.status, c.overdue) }}</td>
+        <td><a class="btn btn-ghost btn-small" href="{{ url_for('employee.course_detail', enrollment_id=c.id) }}">Open</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}

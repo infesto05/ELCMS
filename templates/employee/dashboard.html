@@ -1,10 +1,16 @@
 {% extends "base.html" %}
+{% from "employee/_macros.html" import deadline_table %}
 {% block title %}My Dashboard{% endblock %}
 
 {% block content %}
-<div class="page-header">
-  <h1 class="page-title">My Dashboard</h1>
-  <p class="page-subtitle">Welcome, {{ g.user["name"] }}.</p>
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">My Dashboard</h1>
+    <p class="page-subtitle">Welcome, {{ g.user["name"] }} <span class="role-pill">Employee</span></p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="{{ url_for('employee.courses') }}">Go to My Learning</a>
+  </div>
 </div>
 
 <section class="card profile-card" aria-label="Your account">
@@ -15,27 +21,43 @@
   </dl>
 </section>
 
-<h2 class="section-title">My learning</h2>
+<h2 class="section-title">My training</h2>
+<section aria-label="Training figures" class="stat-grid">
+  <div class="card stat-card"><span class="stat-value" data-stat="total">{{ stats.total }}</span><span class="stat-label">Assigned courses</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="not_started">{{ stats.not_started }}</span><span class="stat-label">Not started</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="in_progress">{{ stats.in_progress }}</span><span class="stat-label">In progress</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="learning_completed">{{ stats.learning_completed }}</span><span class="stat-label">Learning completed (assessment pending)</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="completed">{{ stats.completed }}</span><span class="stat-label">Fully completed</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="overdue">{{ stats.overdue }}</span><span class="stat-label">Overdue</span></div>
+  <div class="card stat-card">
+    <span class="stat-value" data-stat="completion_pct">{{ "%.1f"|format(stats.completion_pct) }}%</span>
+    <span class="stat-label">Training completion (completed &divide; assigned)</span>
+    <progress class="meter" max="100" value="{{ stats.completion_pct }}" aria-label="Training completion">{{ "%.1f"|format(stats.completion_pct) }}%</progress>
+  </div>
+</section>
+
+<h2 class="section-title">Overdue training</h2>
+<section class="card">
+  {% if overdue %}{{ deadline_table(overdue) }}
+  <p class="hint">You can still complete overdue training.</p>
+  {% else %}<p class="empty-state">No overdue training.</p>{% endif %}
+</section>
+
+<h2 class="section-title">Upcoming deadlines</h2>
+<section class="card">
+  {% if upcoming %}{{ deadline_table(upcoming) }}
+  {% else %}<p class="empty-state">No upcoming deadlines.</p>{% endif %}
+</section>
+
+<h2 class="section-title">Recently assigned</h2>
+<section class="card">
+  {% if recent %}{{ deadline_table(recent) }}
+  {% else %}<p class="empty-state">No training has been assigned to you yet.</p>{% endif %}
+</section>
+
+<h2 class="section-title">Coming in later phases</h2>
 <div class="placeholder-grid">
-  <section class="card placeholder-card">
-    <h3>Assigned Training</h3>
-    <p>Courses assigned to you, with deadlines.</p>
-    <span class="soon-badge">Coming soon</span>
-  </section>
-  <section class="card placeholder-card">
-    <h3>Assessments</h3>
-    <p>Attempt assessments once learning is complete.</p>
-    <span class="soon-badge">Coming soon</span>
-  </section>
-  <section class="card placeholder-card">
-    <h3>Certifications</h3>
-    <p>Certificates you have earned.</p>
-    <span class="soon-badge">Coming soon</span>
-  </section>
-  <section class="card placeholder-card">
-    <h3>Renewal Reminders</h3>
-    <p>Notices for certificates that are expiring soon.</p>
-    <span class="soon-badge">Coming soon</span>
-  </section>
+  <section class="card placeholder-card"><h3>Assessments and results</h3><p>Attempt assessments once learning is complete.</p><span class="soon-badge">Coming soon</span></section>
+  <section class="card placeholder-card"><h3>Certificates and reminders</h3><p>Your certificates and renewal notices.</p><span class="soon-badge">Coming soon</span></section>
 </div>
 {% endblock %}

@@ -256,3 +256,17 @@ textarea.form-control { min-height: 8rem; resize: vertical; }
 .content-text { white-space: pre-wrap; line-height: 1.6; }
 .option-list { margin: 0; padding-left: 1.1rem; font-size: .88rem; }
 .correct-mark { font-weight: 700; color: #14532d; }
+
+/* ---------- Phase 7: employee learning ---------- */
+.course-grid { display: grid; gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.course-card { display: flex; flex-direction: column; gap: .7rem; }
+.course-card h3 { margin: 0; font-size: 1.05rem; color: var(--navy); }
+.course-card p { margin: 0; color: var(--muted); font-size: .9rem; }
+.card-footer { margin-top: auto; }
+.tag-row { display: flex; flex-wrap: wrap; gap: .4rem; }
+.tag-pending { background: #fff3d6; color: #7a5200; }
+.meta-list { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem 1rem; margin: 0; font-size: .85rem; }
+.meta-list dt { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.meta-list dd { margin: 0; font-weight: 600; }
+.progress-label { font-size: .78rem; color: var(--muted); margin-top: .25rem; }

@@ -21,6 +21,11 @@ certificates, renewal and analytics are not implemented yet.
 ```cmd
 python -m unittest tests.test_auth tests.test_admin -v
 ```
+Phase 7 complete (employee learning: dashboard, My Learning, start and complete learning)
+## Running the tests (temporary databases; instance/elcms.db is never touched)
+```cmd
+python -m unittest discover -s tests -v
+```
 
 ## Tech stack
 Python Flask, SQLite (sqlite3), Jinja2, Bootstrap 5, Chart.js,

@@ -102,3 +102,48 @@ databases in Git.
   at least one question).
 - Enabling certificates on a course that already has assignments but no
   assessment questions is refused (it would be an unfixable dead end).
+
+  ## Late completion and compliance (finalized after Phase 6 review)
+1. A mandatory course completed after its deadline restores CURRENT compliance
+   if all other requirements hold (including a valid certificate where required).
+2. Current compliance and historical deadline performance are separate.
+3. On-time vs late uses the ORIGINAL due_date and the FIRST completed_at.
+4. "Completed late" is a historical indicator, never a sixth compliance state.
+5. The original completed_at is preserved across renewal cycles; renewal
+   history comes from results and certifications.
+6. An expired required certificate makes the employee non_compliant until
+   successful renewal.
+
+## Scheduled refinements
+- Phase 7 (done): course content/category/certificate settings lock once any
+  assigned employee has left not_started, or any result exists.
+- Phase 8: assessment settings and questions lock once any employee reaches
+  learning_completed, or an attempt exists.
+- Phase 10: overdue logic must not flag an enrollment reopened for renewal.
+
+## Date convention (defined in Phase 7)
+- assigned_at, completed_at and attempted_at are stored in UTC
+  (SQLite CURRENT_TIMESTAMP, format YYYY-MM-DD HH:MM:SS).
+- due_date is a plain calendar date entered by the administrator. Overdue
+  checks compare it with the server's LOCAL date (date.today()). Due today is
+  not overdue.
+- Historical late-completion reporting (a later phase) must convert the UTC
+  completed_at to a local date before comparing with due_date:
+      from datetime import datetime, timezone
+      def completed_local_date(stamp):
+          utc = datetime.strptime(stamp, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+          return utc.astimezone().date()          # server local timezone
+      late = completed_local_date(e["completed_at"]) > date.fromisoformat(e["due_date"])
+  Completion on the due date counts as on time.
+
+## Phase 7 implementation details
+- Employee routes use the ENROLLMENT id and always filter by the signed-in user.
+- Transitions: not_started -> in_progress (start); in_progress ->
+  learning_completed (course has an assessment with questions); in_progress ->
+  completed (no assessment, certificate disabled; sets completed_at only if
+  NULL). Certificate-enabled courses without a ready assessment cannot be
+  completed. Nothing moves backwards.
+- Workflow milestone percentages: 0 / 50 / 75 / 100. They are workflow stages,
+  not reading progress.
+- Course protected fields lock when any enrollment is beyond not_started or any
+  result exists. Title and description stay editable.

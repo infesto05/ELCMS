@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "admin/_macros.html" import category_tag, status_tag %}
+{% block title %}My Learning{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">My Learning</h1>
+  <p class="page-subtitle">Courses assigned to you.</p>
+</div>
+
+<form method="get" action="{{ url_for('employee.courses') }}" class="filter-bar" role="search">
+  <div class="form-group">
+    <label for="f_category" class="form-label">Category</label>
+    <select id="f_category" name="category" class="form-control">
+      {% for value, text in [("", "All courses"), ("skill", "Skill development"), ("compliance", "Compliance")] %}
+        <option value="{{ value }}" {% if filters.category == value %}selected{% endif %}>{{ text }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="form-group">
+    <label for="f_status" class="form-label">Status</label>
+    <select id="f_status" name="status" class="form-control">
+      {% for value, text in [("", "All statuses"), ("not_started", "Not started"), ("in_progress", "In progress"), ("learning_completed", "Learning completed"), ("completed", "Completed"), ("overdue", "Overdue")] %}
+        <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ text }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button type="submit" class="btn btn-primary">Filter</button>
+  <a class="btn btn-ghost" href="{{ url_for('employee.courses') }}">Clear</a>
+</form>
+
+<p class="hint">Workflow progress shows the stage of your training (not started 0%, in progress 50%, learning completed 75%, completed 100%). It is not a measure of how much you have read.</p>
+
+{% if items %}
+<div class="course-grid">
+  {% for c in items %}
+  <article class="card course-card">
+    <div class="tag-row">
+      {{ category_tag(c.category) }}{{ status_tag(c.status, c.overdue) }}
+      {% if c.status == "learning_completed" and c.has_assessment %}<span class="tag tag-pending">Assessment pending</span>{% endif %}
+    </div>
+    <h3>{{ c.title }}</h3>
+    <p>{{ c.description }}</p>
+    <dl class="meta-list">
+      <div><dt>Assigned</dt><dd>{{ c.assigned_at[:10] }}</dd></div>
+      <div><dt>Deadline</dt><dd>{{ c.due_date or "No deadline" }}</dd></div>
+      <div><dt>Assessment</dt><dd>{% if not c.has_assessment %}Not required{% elif c.assessment_ready %}Required (ready){% else %}Required (not ready yet){% endif %}</dd></div>
+      <div><dt>Certificate</dt><dd>{% if c.certificate_enabled %}Yes, {% if c.validity_days %}valid {{ c.validity_days }} days{% else %}non-expiring{% endif %}{% else %}No{% endif %}</dd></div>
+    </dl>
+    <div>
+      <progress class="meter" max="100" value="{{ c.progress }}" aria-label="Workflow progress for {{ c.title }}">{{ c.progress }}%</progress>
+      <div class="progress-label">Workflow progress: {{ c.progress }}%</div>
+    </div>
+    <div class="card-footer">
+      <a class="btn btn-primary btn-small" href="{{ url_for('employee.course_detail', enrollment_id=c.id) }}">{{ c.action_label }}</a>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<section class="card">
+  <p class="empty-state">{% if filters.category or filters.status %}No courses match these filters.{% else %}No courses have been assigned to you yet.{% endif %}</p>
+</section>
+{% endif %}
+{% endblock %}

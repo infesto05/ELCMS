@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "admin/_macros.html" import category_tag, status_tag %}
+{% block title %}{{ course.title }}{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">{{ course.title }}</h1>
+    <p class="page-subtitle">{{ course.description }}</p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('employee.courses') }}">Back to My Learning</a>
+</div>
+
+{% if course.overdue %}
+  <div class="notice" role="note"><strong>Past deadline.</strong> This training was due on {{ course.due_date }}. You can still complete it.</div>
+{% endif %}
+
+<section class="card profile-card" aria-label="Course information">
+  <dl class="profile-list">
+    <div><dt>Category</dt><dd>{{ category_tag(course.category) }}</dd></div>
+    <div><dt>Status</dt><dd>{{ status_tag(course.status, course.overdue) }}</dd></div>
+    <div><dt>Assigned</dt><dd>{{ course.assigned_at[:10] }}</dd></div>
+    <div><dt>Deadline</dt><dd>{{ course.due_date or "No deadline" }}</dd></div>
+    <div><dt>Assessment</dt><dd>{% if course.has_assessment %}Required (passing score {{ course.passing_score }}%){% else %}Not required{% endif %}</dd></div>
+    <div><dt>Certificate</dt><dd>{% if course.certificate_enabled %}Yes, {% if course.validity_days %}valid {{ course.validity_days }} days{% else %}non-expiring{% endif %}{% else %}No{% endif %}</dd></div>
+  </dl>
+  <progress class="meter" max="100" value="{{ course.progress }}" aria-label="Workflow progress">{{ course.progress }}%</progress>
+  <div class="progress-label">Workflow progress: {{ course.progress }}% (a milestone for your current stage, not how much you have read)</div>
+</section>
+
+<h2 class="section-title">Next step</h2>
+<section class="card">
+  {% if course.status == "not_started" %}
+    <p>Start the course to reveal the learning content.</p>
+    <form method="post" action="{{ url_for('employee.course_start', enrollment_id=course.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-primary">Start Learning</button>
+    </form>
+  {% elif course.status == "in_progress" %}
+    {% if course.completion_target %}
+      <p>When you have read all the material below, mark your learning as completed.</p>
+      <form method="post" action="{{ url_for('employee.course_complete', enrollment_id=course.id) }}"
+            data-confirm="Mark learning as completed? You will not be able to undo this.">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-primary">Mark Learning as Completed</button>
+      </form>
+    {% else %}
+      <div class="notice" role="note">This course cannot be completed yet. Its configuration needs administrator attention.</div>
+    {% endif %}
+  {% elif course.status == "learning_completed" %}
+    <div class="notice" role="note"><strong>Assessment pending.</strong> You have completed the learning. Your assessment will be available in a later release.</div>
+  {% else %}
+    <div class="alert alert-success" role="status">This training is completed.</div>
+  {% endif %}
+</section>
+
+{% if content %}
+<h2 class="section-title">Learning content</h2>
+<section class="card"><div class="content-text">{{ content }}</div></section>
+{% endif %}
+{% endblock %}

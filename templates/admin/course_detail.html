@@ -18,8 +18,8 @@
 {% if not course.ready %}
   <div class="notice" role="note"><strong>Not ready for assignment.</strong> {{ course.not_ready_reason }}</div>
 {% endif %}
-{% if locked %}
-  <div class="notice" role="note">Content, category and certificate settings are locked because attempts or completed enrollments exist.</div>
+{% if lock_reason %}
+  <div class="notice" role="note"><strong>Locked fields.</strong> {{ lock_reason }}</div>
 {% endif %}
 
 <section class="card profile-card" aria-label="Course configuration">

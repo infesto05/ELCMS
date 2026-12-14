@@ -8,8 +8,8 @@
   <p class="page-subtitle">Fields marked <span class="req">*</span> are required.</p>
 </div>
 
-{% if locked %}
-  <div class="notice" role="note">Assessment attempts or completed enrollments exist for this course. Its content, category and certificate settings are locked to protect training history. Title and description can still be edited.</div>
+{% if lock_reason %}
+  <div class="notice" role="note"><strong>Locked fields.</strong> {{ lock_reason }}</div>
 {% endif %}
 {% if errors %}<div class="alert alert-danger" role="alert">Please correct the highlighted fields.</div>{% endif %}
 
@@ -18,10 +18,10 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   {{ text_field("Title", "title", values, errors, maxlength=150) }}
   {{ textarea_field("Short description", "description", values, errors, rows=2, maxlength=500) }}
-  {{ textarea_field("Learning content (plain text)", "content", values, errors, rows=12, maxlength=20000, disabled=locked) }}
-  {{ select_field("Category", "category", [("compliance", "Compliance (mandatory)"), ("skill", "Skill development")], values.get("category"), errors, disabled=locked) }}
-  {{ select_field("Certificate enabled", "certificate_enabled", [("1", "Yes"), ("0", "No")], values.get("certificate_enabled"), errors, disabled=locked) }}
-  {{ text_field("Certificate validity (days)", "validity_days", values, errors, required=false, maxlength=4, disabled=locked, hint="1 to 3650 days. Leave blank for a non-expiring certificate. Suggested for renewable compliance certificates: 365.") }}
+  {{ textarea_field("Learning content (plain text)", "content", values, errors, rows=12, maxlength=20000, disabled=lock_reason) }}
+  {{ select_field("Category", "category", [("compliance", "Compliance (mandatory)"), ("skill", "Skill development")], values.get("category"), errors, disabled=lock_reason) }}
+  {{ select_field("Certificate enabled", "certificate_enabled", [("1", "Yes"), ("0", "No")], values.get("certificate_enabled"), errors, disabled=lock_reason) }}
+  {{ text_field("Certificate validity (days)", "validity_days", values, errors, required=false, maxlength=4, disabled=lock_reason, hint="1 to 3650 days. Leave blank for a non-expiring certificate. Suggested for renewable compliance certificates: 365.") }}
   <div class="inline-actions">
     <button type="submit" class="btn btn-primary">{{ "Create course" if mode == "add" else "Save changes" }}</button>
     <a class="btn btn-ghost" href="{{ url_for('admin.courses') if mode == 'add' else url_for('admin.course_detail', course_id=course_id) }}">Cancel</a>
