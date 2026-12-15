@@ -55,14 +55,15 @@
             {{ nav_item("admin.assessments", "Assessments", "admin.assessment") }}
             {{ nav_item("admin.results", "Results", "admin.result") }}
             {{ nav_item("admin.certifications", "Certifications", "admin.certification") }}
-            {{ nav_soon("Analytics") }}
+            {{ nav_item("admin.compliance", "Compliance", "admin.compliance") }}
+            {{ nav_item("admin.analytics", "Analytics", "admin.analytics") }}
           {% else %}
             {{ nav_item("employee.dashboard", "Dashboard") }}
             {{ nav_item("employee.courses", "My Learning", "employee.course") }}
             {{ nav_item("employee.assessments", "Assessments", "employee.assessment") }}
             {{ nav_item("employee.results", "My Results", "employee.result") }}
             {{ nav_item("employee.certifications", "My Certificates", "employee.certification") }}
-            {{ nav_soon("Reminders") }}
+            {{ nav_item("employee.reminders", "Reminders", "employee.reminder") }}
           {% endif %}
           <li>
             <form method="post" action="{{ url_for('auth.logout') }}">
@@ -79,7 +80,7 @@
       {% if g.user %}
       <header class="topbar">
         <button type="button" id="sidebar-toggle" class="menu-btn"
-                aria-controls="sidebar" aria-expanded="false">&#9776; Menu</button>
+                aria-controls="sidebar" aria-expanded="false">☰ Menu</button>
         <span class="topbar-title">ELCMS</span>
       </header>
       {% endif %}

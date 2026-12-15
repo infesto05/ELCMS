@@ -38,6 +38,8 @@
     <div class="tag-row">
       {{ category_tag(c.category) }}{{ status_tag(c.status, c.overdue) }}
       {% if c.status == "learning_completed" and c.has_assessment %}<span class="tag tag-pending">Assessment pending</span>{% endif %}
+      {% if c.renewal_in_progress %}<span class="tag tag-pending">Renewal in Progress</span>{% endif %}
+      {% if c.completed_late %}<span class="tag tag-pending">Completed Late</span>{% endif %}
     </div>
     <h3>{{ c.title }}</h3>
     <p>{{ c.description }}</p>

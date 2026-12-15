@@ -1,26 +1,29 @@
-"""Employee Blueprint (Phases 7–9): dashboard, My Learning, assessments, results, certifications.
+"""Employee Blueprint (Phases 7–10): dashboard, My Learning, assessments, results, certifications, renewals, reminders.
 
-Every route uses @employee_required. Every enrollment and result query is
-filtered by g.user["id"], so one employee can never read or change another's
-training (no IDOR). Employee learning and assessment routes use ENROLLMENT id,
-not course id.
+Every route uses @employee_required. Every enrollment, result, and certificate
+query is filtered by g.user["id"], so one employee can never read or change
+another's training (no IDOR). Employee learning and assessment routes use
+ENROLLMENT id, not course id.
 
 Allowed status transitions (enforced by conditional UPDATEs):
     not_started        -> in_progress          (Start)
     in_progress        -> learning_completed   (Complete, course has a ready assessment)
     in_progress        -> completed            (Complete, no assessment, no certificate)
-    learning_completed -> completed            (Pass assessment in Phase 8)
-Nothing ever moves backwards.
+    learning_completed -> completed            (Pass assessment)
+    completed          -> learning_completed   (Initiate certificate renewal)
 """
 import sqlite3
-from datetime import date
+from datetime import datetime, timezone
 
 from flask import (Blueprint, abort, flash, g, redirect, render_template,
                    request, url_for)
 
 import database
+from services import analytics as analytics_service
 from services import assessment as assessment_service
 from services import certification as certification_service
+from services import compliance as compliance_service
+from services import renewal as renewal_service
 from utils.decorators import employee_required
 
 bp = Blueprint("employee", __name__, url_prefix="/employee")
@@ -36,28 +39,52 @@ ACTION_LABELS = {"not_started": "Start Learning",
                  "learning_completed": "View Learning",
                  "completed": "Review Learning"}
 
-# Fixed SQL fragments (never built from user input). "?" = today's date.
-OVERDUE_SQL = ("(e.status != 'completed' AND e.due_date IS NOT NULL "
-               "AND e.due_date < ?)")
+# Fixed SQL fragments (never built from user input). "?" = today's UTC date.
+# Active renewals have e.completed_at IS NOT NULL and are not treated as overdue.
+OVERDUE_SQL = (
+    "(e.completed_at IS NULL AND e.status != 'completed' "
+    "AND e.due_date IS NOT NULL AND e.due_date < ?)"
+)
 COLUMNS = (
     "e.id, e.status, e.assigned_at, e.due_date, e.completed_at, "
+    "e.renewal_started_at, "
     "c.title, c.description, c.category, c.certificate_enabled, "
     "c.validity_days, a.id AS assessment_id, a.title AS assessment_title, "
     "a.passing_score, "
     "(SELECT COUNT(*) FROM questions q WHERE q.assessment_id = a.id) "
     "AS question_count, "
-    "(SELECT COUNT(*) FROM results r WHERE r.enrollment_id = e.id) "
+    "(SELECT COUNT(*) FROM results r WHERE r.enrollment_id = e.id "
+    " AND (e.renewal_started_at IS NULL "
+    "      OR r.attempted_at > e.renewal_started_at)) "
     "AS attempt_count, "
     "(SELECT r.score FROM results r WHERE r.enrollment_id = e.id "
+    " AND (e.renewal_started_at IS NULL "
+    "      OR r.attempted_at > e.renewal_started_at) "
     " ORDER BY r.attempted_at DESC, r.id DESC LIMIT 1) AS latest_score, "
     "(SELECT r.id FROM results r WHERE r.enrollment_id = e.id AND r.passed = 1 "
+    " AND (e.renewal_started_at IS NULL "
+    "      OR r.attempted_at > e.renewal_started_at) "
     " ORDER BY r.attempted_at DESC, r.id DESC LIMIT 1) AS passing_result_id, "
     "(SELECT cert.id FROM certifications cert "
     " JOIN results r3 ON r3.id = cert.result_id "
-    " WHERE r3.enrollment_id = e.id ORDER BY cert.id DESC LIMIT 1) AS certificate_id, "
+    " WHERE r3.enrollment_id = e.id "
+    " ORDER BY cert.issued_date DESC, cert.id DESC LIMIT 1) AS certificate_id, "
     "(SELECT cert.certificate_code FROM certifications cert "
     " JOIN results r3 ON r3.id = cert.result_id "
-    " WHERE r3.enrollment_id = e.id ORDER BY cert.id DESC LIMIT 1) AS certificate_code, "
+    " WHERE r3.enrollment_id = e.id "
+    " ORDER BY cert.issued_date DESC, cert.id DESC LIMIT 1) AS certificate_code, "
+    "(SELECT cert.id FROM certifications cert "
+    " JOIN results r3 ON r3.id = cert.result_id "
+    " WHERE r3.enrollment_id = e.id "
+    " ORDER BY cert.issued_date DESC, cert.id DESC LIMIT 1) AS latest_certificate_id, "
+    "(SELECT cert.certificate_code FROM certifications cert "
+    " JOIN results r3 ON r3.id = cert.result_id "
+    " WHERE r3.enrollment_id = e.id "
+    " ORDER BY cert.issued_date DESC, cert.id DESC LIMIT 1) AS latest_certificate_code, "
+    "(SELECT cert.expiry_date FROM certifications cert "
+    " JOIN results r3 ON r3.id = cert.result_id "
+    " WHERE r3.enrollment_id = e.id "
+    " ORDER BY cert.issued_date DESC, cert.id DESC LIMIT 1) AS latest_certificate_expiry, "
     + OVERDUE_SQL + " AS overdue "
 )
 FROM_CLAUSE = ("FROM enrollments e JOIN courses c ON c.id = e.course_id "
@@ -73,7 +100,7 @@ _NOT_IN_PROGRESS = {
 
 
 def _today():
-    return date.today().isoformat()
+    return datetime.now(timezone.utc).date().isoformat()
 
 
 def completion_target(item):
@@ -100,6 +127,17 @@ def _prepare(row):
                                 and item["question_count"] > 0)
     item["completion_target"], item["completion_problem"] = \
         completion_target(item)
+    item["renewal_in_progress"] = item["renewal_started_at"] is not None
+    item["completed_late"] = compliance_service.is_completed_late(item)
+    if item["latest_certificate_id"] is not None:
+        item["latest_cert_status"], item["latest_cert_remaining"] = (
+            certification_service.calculate_certificate_status(
+                item["latest_certificate_expiry"]
+            )
+        )
+    else:
+        item["latest_cert_status"] = None
+        item["latest_cert_remaining"] = None
     return item
 
 
@@ -130,27 +168,17 @@ def _load_owned(db, enrollment_id):
 @employee_required
 def dashboard():
     db = database.get_db()
-    row = db.execute(
-        "SELECT COUNT(*) AS total, "
-        "COALESCE(SUM(status = 'not_started'), 0) AS not_started, "
-        "COALESCE(SUM(status = 'in_progress'), 0) AS in_progress, "
-        "COALESCE(SUM(status = 'learning_completed'), 0) AS learning_completed, "
-        "COALESCE(SUM(status = 'completed'), 0) AS completed, "
-        "COALESCE(SUM(status != 'completed' AND due_date IS NOT NULL "
-        "             AND due_date < ?), 0) AS overdue "
-        "FROM enrollments WHERE user_id = ?",
-        (_today(), g.user["id"])).fetchone()
-    stats = dict(row)
-    stats["completion_pct"] = (round(stats["completed"] / stats["total"] * 100, 1)
-                               if stats["total"] else 0.0)
-
+    stats, reminders = analytics_service.get_employee_overview_metrics(
+        db, g.user["id"]
+    )
     upcoming = _fetch_list(
         db, ("e.status != 'completed'", "e.due_date IS NOT NULL",
              "e.due_date >= ?"), (_today(),), "e.due_date, e.id", 5)
     overdue = _fetch_list(db, (OVERDUE_SQL,), (_today(),), "e.due_date, e.id", 5)
     recent = _fetch_list(db, limit=5)
     return render_template("employee/dashboard.html", stats=stats,
-                           upcoming=upcoming, overdue=overdue, recent=recent)
+                           reminders=reminders, upcoming=upcoming,
+                           overdue=overdue, recent=recent)
 
 
 @bp.route("/courses")
@@ -340,10 +368,16 @@ def assessment_attend(enrollment_id):
 
     if outcome.passed:
         if outcome.certificate_enabled and outcome.certificate_code:
-            flash(
-                f"Assessment passed! Certificate {outcome.certificate_code} has been issued.",
-                "success",
-            )
+            if outcome.was_renewal:
+                flash(
+                    f"Assessment passed! Certificate {outcome.certificate_code} has been issued for your renewal.",
+                    "success",
+                )
+            else:
+                flash(
+                    f"Assessment passed! Certificate {outcome.certificate_code} has been issued.",
+                    "success",
+                )
         elif outcome.certificate_enabled:
             flash("Assessment passed! Your certificate is available in My Certificates.", "success")
         else:
@@ -394,7 +428,10 @@ def result_detail(result_id):
         "a.title AS assessment_title, a.passing_score, "
         "cert.id AS certificate_id, cert.certificate_code, "
         "(SELECT 1 FROM results r2 WHERE r2.enrollment_id = e.id "
-        " AND r2.passed = 1 LIMIT 1) AS has_passed_enrollment "
+        " AND r2.passed = 1 "
+        " AND (e.renewal_started_at IS NULL "
+        "      OR r2.attempted_at > e.renewal_started_at) "
+        " LIMIT 1) AS has_passed_enrollment "
         "FROM results r "
         "JOIN enrollments e ON e.id = r.enrollment_id "
         "JOIN assessments a ON a.id = r.assessment_id "
@@ -419,13 +456,14 @@ def result_detail(result_id):
 
 
 # ---------------------------------------------------------------------------
-# Certifications (Phase 9)
+# Certifications (Phase 9) & Renewals / Reminders (Phase 10)
 # ---------------------------------------------------------------------------
 def _prepare_certificate(row):
     item = dict(row)
     item["cert_status"], item["remaining_days"] = (
         certification_service.calculate_certificate_status(item["expiry_date"])
     )
+    item["renewal_in_progress"] = item.get("renewal_started_at") is not None
     return item
 
 
@@ -437,6 +475,7 @@ def certifications():
     rows = db.execute(
         "SELECT cert.id, cert.certificate_code, cert.result_id, "
         "cert.issued_date, cert.expiry_date, "
+        "e.id AS enrollment_id, e.renewal_started_at, "
         "r.score, r.correct_answers, r.total_questions, "
         "c.title AS course_title, c.category AS course_category, "
         "a.title AS assessment_title, "
@@ -451,7 +490,15 @@ def certifications():
         "ORDER BY cert.issued_date DESC, cert.id DESC",
         (g.user["id"],),
     ).fetchall()
-    items = [_prepare_certificate(r) for r in rows]
+    items = []
+    for r in rows:
+        item = _prepare_certificate(r)
+        item["can_renew"], item["renew_reason"] = (
+            renewal_service.evaluate_renewal_eligibility(
+                db, g.user["id"], item["id"]
+            )
+        )
+        items.append(item)
     return render_template("employee/certifications.html", items=items)
 
 
@@ -463,6 +510,7 @@ def certificate_detail(certificate_id):
     row = db.execute(
         "SELECT cert.id, cert.certificate_code, cert.result_id, "
         "cert.issued_date, cert.expiry_date, "
+        "e.id AS enrollment_id, e.renewal_started_at, "
         "r.score, r.correct_answers, r.total_questions, "
         "c.title AS course_title, c.category AS course_category, "
         "a.title AS assessment_title, "
@@ -478,7 +526,55 @@ def certificate_detail(certificate_id):
     ).fetchone()
     if row is None:
         abort(404)
+    cert = _prepare_certificate(row)
+    cert["can_renew"], cert["renew_reason"] = (
+        renewal_service.evaluate_renewal_eligibility(
+            db, g.user["id"], cert["id"]
+        )
+    )
     return render_template(
         "employee/certificate_detail.html",
-        cert=_prepare_certificate(row),
+        cert=cert,
     )
+
+
+@bp.route("/renew/<int:certificate_id>", methods=("POST",))
+@employee_required
+def renew_certificate(certificate_id):
+    """Initiate a certificate renewal cycle for the authenticated employee."""
+    db = database.get_db()
+    try:
+        initiated = renewal_service.initiate_renewal(
+            db, g.user["id"], certificate_id
+        )
+    except renewal_service.CertificateNotFound:
+        abort(404)
+    except renewal_service.RenewalIneligibleError as err:
+        flash(str(err), "warning")
+        return redirect(
+            url_for("employee.certificate_detail", certificate_id=certificate_id)
+        )
+    except sqlite3.Error:
+        flash("Could not start renewal. Please try again.", "danger")
+        return redirect(
+            url_for("employee.certificate_detail", certificate_id=certificate_id)
+        )
+
+    flash(
+        f"Renewal started for {initiated.course_title}. "
+        "Complete the learning material and assessment again to earn your renewed certificate.",
+        "success",
+    )
+    return redirect(
+        url_for("employee.course_detail", enrollment_id=initiated.enrollment_id)
+    )
+
+
+@bp.route("/reminders")
+@employee_required
+def reminders():
+    """Display dynamic in-application renewal and training reminders."""
+    items = compliance_service.get_employee_reminders(
+        database.get_db(), g.user["id"]
+    )
+    return render_template("employee/reminders.html", reminders=items)

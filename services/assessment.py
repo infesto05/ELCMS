@@ -1,5 +1,6 @@
 """Assessment eligibility, validation, grading, and transactional persistence."""
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import sqlite3
 
 from services import certification as certification_service
@@ -45,22 +46,46 @@ class SubmissionOutcome:
     certificate_enabled: bool
     certificate_id: int | None = None
     certificate_code: str | None = None
+    was_renewal: bool = False
+
+
+def _utc_attempt_timestamp(min_after=None):
+    """Generate a UTC timestamp with microsecond precision strictly > min_after."""
+    now = datetime.now(timezone.utc)
+    if now.microsecond == 0:
+        now = now.replace(microsecond=1)
+    stamp = now.strftime("%Y-%m-%d %H:%M:%S.%f")
+    if min_after and stamp <= min_after:
+        # Ensure same-second/same-microsecond renewal results order strictly after renewal_started_at.
+        base = datetime.fromisoformat(min_after)
+        if base.tzinfo is None:
+            base = base.replace(tzinfo=timezone.utc)
+        bumped = base.replace(microsecond=min(base.microsecond + 1, 999999))
+        stamp = bumped.strftime("%Y-%m-%d %H:%M:%S.%f")
+        if stamp <= min_after:
+            stamp = min_after + "1"
+    return stamp
 
 
 def get_assessment_context(db, user_id, enrollment_id):
     """Load enrollment, course, and assessment for the authenticated owner."""
     row = db.execute(
         "SELECT e.id AS enrollment_id, e.user_id, e.course_id, e.status, "
-        "e.due_date, e.completed_at, "
+        "e.due_date, e.completed_at, e.renewal_started_at, "
         "c.title AS course_title, c.description AS course_description, "
         "c.category, c.certificate_enabled, c.validity_days, "
         "a.id AS assessment_id, a.title AS assessment_title, a.passing_score, "
         "(SELECT COUNT(*) FROM questions q WHERE q.assessment_id = a.id) "
         "AS question_count, "
-        "(SELECT COUNT(*) FROM results r WHERE r.enrollment_id = e.id) "
+        "(SELECT COUNT(*) FROM results r WHERE r.enrollment_id = e.id "
+        " AND (e.renewal_started_at IS NULL "
+        "      OR r.attempted_at > e.renewal_started_at)) "
         "AS attempt_count, "
         "(SELECT r.id FROM results r WHERE r.enrollment_id = e.id "
-        " AND r.passed = 1 ORDER BY r.attempted_at DESC, r.id DESC LIMIT 1) "
+        " AND r.passed = 1 "
+        " AND (e.renewal_started_at IS NULL "
+        "      OR r.attempted_at > e.renewal_started_at) "
+        " ORDER BY r.attempted_at DESC, r.id DESC LIMIT 1) "
         "AS passing_result_id "
         "FROM enrollments e "
         "JOIN courses c ON c.id = e.course_id "
@@ -90,7 +115,7 @@ def check_attendance_eligibility(context):
 
     if context["passing_result_id"] is not None or context["status"] == "completed":
         raise AssessmentUnavailableError(
-            "You have already passed this assessment.",
+            "You have already passed this assessment for the current cycle.",
             redirect_target="result_detail" if context["passing_result_id"] else "results",
             result_id=context["passing_result_id"],
         )
@@ -129,10 +154,7 @@ def _get_questions_for_grading(db, assessment_id):
 
 
 def validate_and_grade(questions, form_data):
-    """Validate submitted answers against authoritative questions and compute score.
-
-    Returns (correct_answers, total_questions, unrounded_score, selected_answers).
-    """
+    """Validate submitted answers against authoritative questions and compute score."""
     total_questions = len(questions)
     if total_questions == 0:
         raise AssessmentUnavailableError(
@@ -143,7 +165,6 @@ def validate_and_grade(questions, form_data):
     expected_by_key = {f"answer_{q['id']}": q["id"] for q in questions}
     selected_answers = {}
 
-    # Inspect all submitted answer_* fields to catch unexpected question IDs or duplicates.
     has_getlist = hasattr(form_data, "getlist")
     submitted_keys = [k for k in form_data.keys() if k.startswith("answer_")]
 
@@ -167,7 +188,6 @@ def validate_and_grade(questions, form_data):
         if raw_value in VALID_OPTIONS:
             selected_answers[expected_by_key[key]] = raw_value
 
-    # Verify every expected question has exactly one valid A/B/C/D answer.
     for q in questions:
         qid = q["id"]
         key = f"answer_{qid}"
@@ -216,11 +236,12 @@ def validate_and_grade(questions, form_data):
 
 
 def _complete_enrollment(db, enrollment_id, user_id):
-    """Transition an eligible learning_completed enrollment to completed."""
+    """Complete enrollment, preserve original completed_at, and clear renewal flag."""
     cursor = db.execute(
         "UPDATE enrollments "
         "SET status = 'completed', "
-        "    completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP) "
+        "    completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP), "
+        "    renewal_started_at = NULL "
         "WHERE id = ? AND user_id = ? AND status = 'learning_completed'",
         (enrollment_id, user_id),
     )
@@ -229,22 +250,33 @@ def _complete_enrollment(db, enrollment_id, user_id):
 
 
 def submit_assessment(db, user_id, enrollment_id, form_data):
-    """Validate, grade, and persist an assessment attempt inside BEGIN IMMEDIATE."""
+    """Validate, grade, persist result, and issue certificate atomically."""
     try:
         db.execute("BEGIN IMMEDIATE")
         context = get_assessment_context(db, user_id, enrollment_id)
         check_attendance_eligibility(context)
 
-        # Authoritative check inside the write transaction against duplicate passes.
-        existing_pass = db.execute(
-            "SELECT id FROM results "
-            "WHERE enrollment_id = ? AND passed = 1 LIMIT 1",
-            (enrollment_id,),
-        ).fetchone()
+        renewal_started_at = context["renewal_started_at"]
+        was_renewal = renewal_started_at is not None
+
+        # Cycle-aware duplicate passing check inside the write lock.
+        if renewal_started_at is None:
+            existing_pass = db.execute(
+                "SELECT id FROM results "
+                "WHERE enrollment_id = ? AND passed = 1 LIMIT 1",
+                (enrollment_id,),
+            ).fetchone()
+        else:
+            existing_pass = db.execute(
+                "SELECT id FROM results "
+                "WHERE enrollment_id = ? AND passed = 1 AND attempted_at > ? LIMIT 1",
+                (enrollment_id, renewal_started_at),
+            ).fetchone()
+
         if existing_pass is not None:
             db.rollback()
             raise AssessmentUnavailableError(
-                "You have already passed this assessment.",
+                "You have already passed this assessment for the current cycle.",
                 redirect_target="result_detail",
                 result_id=existing_pass["id"],
             )
@@ -253,13 +285,19 @@ def submit_assessment(db, user_id, enrollment_id, form_data):
         correct_answers, total_questions, score, _ = validate_and_grade(
             questions, form_data
         )
-        passed = 1 if score >= context["passing_score"] else 0
+        # Exact integer comparison avoids floating-point rounding edge cases.
+        passed = (
+            1
+            if (correct_answers * 100 >= context["passing_score"] * total_questions)
+            else 0
+        )
+        attempted_at = _utc_attempt_timestamp(min_after=renewal_started_at)
 
         cursor = db.execute(
             "INSERT INTO results ("
             "    enrollment_id, assessment_id, correct_answers, "
             "    total_questions, score, passed, attempted_at"
-            ") VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+            ") VALUES (?, ?, ?, ?, ?, ?, ?)",
             (
                 enrollment_id,
                 context["assessment_id"],
@@ -267,17 +305,18 @@ def submit_assessment(db, user_id, enrollment_id, form_data):
                 total_questions,
                 score,
                 passed,
+                attempted_at,
             ),
         )
         result_id = cursor.lastrowid
 
         issued_cert = None
         if passed == 1:
-            _complete_enrollment(db, enrollment_id, user_id)
             if context["certificate_enabled"]:
                 issued_cert = certification_service.issue_certificate(
                     db, result_id, user_id=user_id
                 )
+            _complete_enrollment(db, enrollment_id, user_id)
 
         db.commit()
     except (AssessmentServiceError, certification_service.CertificationError):
@@ -299,4 +338,5 @@ def submit_assessment(db, user_id, enrollment_id, form_data):
         certificate_enabled=bool(context["certificate_enabled"]),
         certificate_id=issued_cert.id if issued_cert else None,
         certificate_code=issued_cert.certificate_code if issued_cert else None,
+        was_renewal=was_renewal,
     )

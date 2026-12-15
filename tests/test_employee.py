@@ -552,8 +552,8 @@ class EmployeeTestCase(unittest.TestCase):
         self.assertIn('href="/employee/assessments"', body)
         self.assertIn('href="/employee/results"', body)
         self.assertIn('href="/employee/certifications"', body)
-        self.assertNotIn('href="/employee/reminders', body)
-        self.assertGreaterEqual(body.count("Coming soon"), 1)
+        self.assertIn('href="/employee/reminders"', body)
+        self.assertEqual(body.count("Coming soon"), 0)
 
     def test_37_password_hashes_never_rendered(self):
         eid = self.make_enrollment(self.emp_id, self.plain_course(), "in_progress")

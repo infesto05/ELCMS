@@ -34,6 +34,62 @@
     <span class="stat-label">Training completion (completed ÷ assigned)</span>
     <progress class="meter" max="100" value="{{ stats.completion_pct }}" aria-label="Training completion">{{ "%.1f"|format(stats.completion_pct) }}%</progress>
   </div>
+  <div class="card stat-card"><span class="stat-value" data-stat="assessment_attempts">{{ stats.assessment_attempts }}</span><span class="stat-label">Assessment Attempts</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="avg_score">{{ "%.1f"|format(stats.avg_score) }}%</span><span class="stat-label">Average Score</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="certificates_earned">{{ stats.certificates_earned }}</span><span class="stat-label">Certificates Earned</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="compliance_label">{{ stats.compliance_label }}</span><span class="stat-label">Compliance Status</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="active_renewals">{{ stats.active_renewals }}</span><span class="stat-label">Active Renewals</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="reminder_count">{{ stats.reminder_count }}</span><span class="stat-label">Active Reminders</span></div>
+</section>
+
+<div class="page-header-row">
+  <h2 class="section-title">Reminders & Alerts</h2>
+  <a class="btn btn-ghost btn-small" href="{{ url_for('employee.reminders') }}">View All Reminders</a>
+</div>
+<section class="card" aria-label="Reminders and alerts">
+  {% if reminders %}
+    <div class="table-responsive">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Alert</th>
+            <th>Course / Certificate</th>
+            <th>Details</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in reminders[:5] %}
+          <tr>
+            <td>
+              <span class="tag {{ 'tag-overdue' if r.severity in ('urgent', 'expired', 'overdue') else 'tag-pending' }}">
+                {{ r.label or r.category or "Reminder" }}
+              </span>
+            </td>
+            <td><strong>{{ r.course_title or r.title }}</strong></td>
+            <td>{{ r.message or r.description }}</td>
+            <td>
+              {% if r.action_url %}
+                <a class="btn btn-primary btn-small" href="{{ r.action_url }}">{{ r.action_label or "Open" }}</a>
+              {% elif r.certificate_id %}
+                <a class="btn btn-primary btn-small" href="{{ url_for('employee.certificate_detail', certificate_id=r.certificate_id) }}">View Certificate</a>
+              {% elif r.enrollment_id %}
+                <a class="btn btn-primary btn-small" href="{{ url_for('employee.course_detail', enrollment_id=r.enrollment_id) }}">View Course</a>
+              {% else %}
+                <a class="btn btn-ghost btn-small" href="{{ url_for('employee.reminders') }}">Details</a>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-ghost btn-small" href="{{ url_for('employee.reminders') }}">Open Reminders Center</a>
+    </div>
+  {% else %}
+    <p class="empty-state">No active reminders or alerts. <a href="{{ url_for('employee.reminders') }}">View Reminders</a>.</p>
+  {% endif %}
 </section>
 
 <h2 class="section-title">Overdue training</h2>
@@ -55,7 +111,7 @@
   {% else %}<p class="empty-state">No training has been assigned to you yet.</p>{% endif %}
 </section>
 
-<h2 class="section-title">Assessments and upcoming modules</h2>
+<h2 class="section-title">Assessments and modules</h2>
 <div class="placeholder-grid">
   <section class="card placeholder-card">
     <h3>Assessments and results</h3>
@@ -67,10 +123,10 @@
   </section>
   <section class="card placeholder-card">
     <h3>Certificates and reminders</h3>
-    <p>View earned certificates. Renewal reminders arrive in Phase 10.</p>
+    <p>View earned certificates and manage renewal or training reminders.</p>
     <div class="page-actions">
       <a class="btn btn-primary btn-small" href="{{ url_for('employee.certifications') }}">My Certificates</a>
-      <span class="soon-badge">Reminders: Coming soon</span>
+      <a class="btn btn-ghost btn-small" href="{{ url_for('employee.reminders') }}">Reminders</a>
     </div>
   </section>
 </div>

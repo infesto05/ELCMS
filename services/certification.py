@@ -86,6 +86,7 @@ def _load_result_context(db, result_id):
         "SELECT r.id AS result_id, r.enrollment_id, r.assessment_id, "
         "r.passed, r.attempted_at, "
         "e.id AS verified_enrollment_id, e.user_id, e.course_id, e.status, "
+        "e.renewal_started_at, "
         "c.id AS verified_course_id, c.certificate_enabled, c.validity_days, "
         "a.id AS verified_assessment_id, a.course_id AS assessment_course_id "
         "FROM results r "
@@ -98,11 +99,8 @@ def _load_result_context(db, result_id):
     return dict(row) if row else None
 
 
-def validate_issuance_eligibility(db, result_id, user_id=None):
-    """Validate all 8 certification eligibility rules for a result.
-
-    Returns the validated context dict or raises CertificateEligibilityError.
-    """
+def validate_issuance_eligibility(db, result_id, user_id=None, allow_in_flight_completion=False):
+    """Validate all certification eligibility rules for a result."""
     ctx = _load_result_context(db, result_id)
     if ctx is None:
         raise CertificateEligibilityError("Assessment result does not exist.")
@@ -122,25 +120,32 @@ def validate_issuance_eligibility(db, result_id, user_id=None):
     ):
         raise CertificateEligibilityError("Assessment does not match the enrolled course.")
 
-    if ctx["status"] != "completed":
+    # During assessment submission, enrollment transitions from learning_completed -> completed
+    # in the same transaction; standalone callers require status == 'completed'.
+    allowed_statuses = ("completed", "learning_completed") if allow_in_flight_completion else ("completed",)
+    if ctx["status"] not in allowed_statuses:
         raise CertificateEligibilityError("Enrollment training is not marked completed.")
 
     if ctx["certificate_enabled"] != 1:
         raise CertificateEligibilityError("Certification is disabled for this course.")
 
+    if ctx["renewal_started_at"] is not None and ctx["attempted_at"] <= ctx["renewal_started_at"]:
+        raise CertificateEligibilityError("Result predates the active renewal cycle.")
+
     return ctx
 
 
 def issue_certificate(db, result_id, user_id=None, issued_date=None):
-    """Issue a certificate for an eligible passing result without committing.
+    """Issue a certificate for an eligible passing result without committing."""
+    # When called inside submit_assessment (user_id provided), enrollment is in-flight.
+    ctx = validate_issuance_eligibility(
+        db,
+        result_id,
+        user_id=user_id,
+        allow_in_flight_completion=(user_id is not None),
+    )
 
-    Safe against duplicate calls: if a certificate already exists for the same
-    result or initial completion cycle, returns that existing record without
-    creating a duplicate. Caller controls the outer transaction.
-    """
-    ctx = validate_issuance_eligibility(db, result_id, user_id=user_id)
-
-    # Rule 7: No certificate already exists for this result.
+    # Rule 7: No certificate already exists for this exact result.
     existing_for_result = db.execute(
         "SELECT id, certificate_code, result_id, issued_date, expiry_date "
         "FROM certifications WHERE result_id = ?",
@@ -156,16 +161,31 @@ def issue_certificate(db, result_id, user_id=None, issued_date=None):
             created=False,
         )
 
-    # Rule 8: No other certificate issued for the same initial completion cycle.
-    existing_for_cycle = db.execute(
-        "SELECT cert.id, cert.certificate_code, cert.result_id, "
-        "cert.issued_date, cert.expiry_date "
-        "FROM certifications cert "
-        "JOIN results r ON r.id = cert.result_id "
-        "WHERE r.enrollment_id = ? "
-        "ORDER BY cert.id ASC LIMIT 1",
-        (ctx["enrollment_id"],),
-    ).fetchone()
+    # Rule 8: Cycle-aware duplicate certificate guard.
+    # If renewal_started_at is NULL (initial cycle), any existing certificate on the enrollment
+    # belongs to this cycle. If renewal_started_at is set, only certificates for results in
+    # the current renewal cycle (r.attempted_at > renewal_started_at) count.
+    if ctx["renewal_started_at"] is None:
+        existing_for_cycle = db.execute(
+            "SELECT cert.id, cert.certificate_code, cert.result_id, "
+            "cert.issued_date, cert.expiry_date "
+            "FROM certifications cert "
+            "JOIN results r ON r.id = cert.result_id "
+            "WHERE r.enrollment_id = ? "
+            "ORDER BY cert.id ASC LIMIT 1",
+            (ctx["enrollment_id"],),
+        ).fetchone()
+    else:
+        existing_for_cycle = db.execute(
+            "SELECT cert.id, cert.certificate_code, cert.result_id, "
+            "cert.issued_date, cert.expiry_date "
+            "FROM certifications cert "
+            "JOIN results r ON r.id = cert.result_id "
+            "WHERE r.enrollment_id = ? AND r.attempted_at > ? "
+            "ORDER BY cert.id ASC LIMIT 1",
+            (ctx["enrollment_id"], ctx["renewal_started_at"]),
+        ).fetchone()
+
     if existing_for_cycle is not None:
         return IssuedCertificate(
             id=existing_for_cycle["id"],
@@ -203,7 +223,6 @@ def issue_certificate(db, result_id, user_id=None, issued_date=None):
                 created=True,
             )
         except sqlite3.IntegrityError:
-            # Check if a concurrent insert created a certificate for this result.
             race_row = db.execute(
                 "SELECT id, certificate_code, result_id, issued_date, expiry_date "
                 "FROM certifications WHERE result_id = ?",
@@ -239,6 +258,7 @@ def backfill_certificates(db):
             "SELECT r.id AS result_id, r.enrollment_id, r.assessment_id, "
             "r.passed, r.attempted_at, "
             "e.id AS verified_enrollment_id, e.course_id, e.status, "
+            "e.renewal_started_at, "
             "c.id AS verified_course_id, c.certificate_enabled, c.validity_days, "
             "a.id AS verified_assessment_id, a.course_id AS assessment_course_id "
             "FROM results r "
@@ -268,22 +288,22 @@ def backfill_certificates(db):
                 skipped += 1
                 continue
 
-            if row["status"] != "completed":
+            if row["status"] != "completed" or row["renewal_started_at"] is not None:
                 invalid += 1
                 invalid_notes.append(
                     f"Result {rid}: passing result exists on certificate-enabled course, "
-                    f"but enrollment {row['enrollment_id']} has status '{row['status']}'."
+                    f"but enrollment {row['enrollment_id']} is not in a finalized completed state."
                 )
                 continue
 
-            # Prevent multiple certificates for the same completion cycle.
-            cycle_cert = db.execute(
+            # Skip if this enrollment already has a certificate issued for this or a newer cycle.
+            newer_or_same_cert = db.execute(
                 "SELECT cert.id FROM certifications cert "
                 "JOIN results r2 ON r2.id = cert.result_id "
-                "WHERE r2.enrollment_id = ? LIMIT 1",
-                (row["enrollment_id"],),
+                "WHERE r2.enrollment_id = ? AND r2.attempted_at >= ? LIMIT 1",
+                (row["enrollment_id"], row["attempted_at"]),
             ).fetchone()
-            if cycle_cert is not None:
+            if newer_or_same_cert is not None:
                 skipped += 1
                 continue
 

@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Compliance Management{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Compliance Management</h1>
+    <p class="page-subtitle">Mandatory compliance tracking (category: compliance). Organizational compliance rate: <strong>{{ "%.1f"|format(org.compliance_rate) }}%</strong> ({{ org.counts.compliant }} / {{ org.applicable_employees }} applicable employees).</p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('admin.analytics') }}">View Analytics</a>
+</div>
+
+<section aria-label="Compliance summary" class="stat-grid">
+  <div class="card stat-card"><span class="stat-value" data-stat="compliant">{{ org.counts.compliant }}</span><span class="stat-label">Compliant</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="at_risk">{{ org.counts.at_risk }}</span><span class="stat-label">At Risk (&le; 30d expiry)</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="pending">{{ org.counts.pending }}</span><span class="stat-label">Pending</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="non_compliant">{{ org.counts.non_compliant }}</span><span class="stat-label">Non-Compliant</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="not_applicable">{{ org.counts.not_applicable }}</span><span class="stat-label">Not Applicable</span></div>
+  <div class="card stat-card"><span class="stat-value" data-stat="compliance_rate">{{ "%.1f"|format(org.compliance_rate) }}%</span><span class="stat-label">Compliance Rate (excl. N/A)</span></div>
+</section>
+
+<form method="get" action="{{ url_for('admin.compliance') }}" class="filter-bar" role="search">
+  <div class="form-group">
+    <label for="f_employee" class="form-label">Employee</label>
+    <select id="f_employee" name="employee" class="form-control">
+      <option value="">All employees</option>
+      {% for emp in employee_options %}
+        <option value="{{ emp.id }}" {% if filters.employee == emp.id %}selected{% endif %}>{{ emp.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="form-group">
+    <label for="f_department" class="form-label">Department</label>
+    <select id="f_department" name="department" class="form-control">
+      <option value="">All departments</option>
+      {% for dept in departments %}
+        <option value="{{ dept }}" {% if filters.department == dept %}selected{% endif %}>{{ dept }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="form-group">
+    <label for="f_status" class="form-label">Status</label>
+    <select id="f_status" name="status" class="form-control">
+      {% for val, label in [("", "All statuses"), ("compliant", "Compliant"), ("at_risk", "At Risk"), ("pending", "Pending"), ("non_compliant", "Non-Compliant"), ("not_applicable", "Not Applicable")] %}
+        <option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button type="submit" class="btn btn-primary">Filter</button>
+  <a class="btn btn-ghost" href="{{ url_for('admin.compliance') }}">Clear</a>
+</form>
+
+{% if rows %}
+<section class="card">
+  <div class="table-responsive">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Employee</th>
+          <th>Department</th>
+          <th>Mandatory</th>
+          <th>Satisfied</th>
+          <th>Pending / Overdue</th>
+          <th>Expiring</th>
+          <th>Expired</th>
+          <th>Overall Status</th>
+          <th>Breakdown</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for emp in rows %}
+        <tr>
+          <td><strong>{{ emp.name }}</strong></td>
+          <td>{{ emp.department or "&mdash;"|safe }}</td>
+          <td>{{ emp.mandatory_total }}</td>
+          <td>{{ emp.satisfied_count }}</td>
+          <td>{{ emp.pending_count }}</td>
+          <td>{{ emp.expiring_count }}</td>
+          <td>{{ emp.expired_count }}</td>
+          <td><span class="tag tag-{{ emp.overall_status }}">{{ emp.overall_label }}</span></td>
+          <td>
+            {% if emp.courses %}
+              <details>
+                <summary>View ({{ emp.courses|length }})</summary>
+                <ul class="mb-0 mt-1">
+                  {% for c in emp.courses %}
+                    <li>
+                      <strong>{{ c.course_title }}</strong>:
+                      <span class="tag tag-{{ c.status }}">{{ c.status_label }}</span>
+                      {% if c.completed_late %}<span class="tag tag-pending">Completed Late</span>{% endif %}
+                      &mdash; {{ c.reason }}
+                    </li>
+                  {% endfor %}
+                </ul>
+              </details>
+            {% else %}
+              No mandatory assignments
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% else %}
+<section class="card">
+  <p class="empty-state">No employees match the selected compliance filters.</p>
+</section>
+{% endif %}
+{% endblock %}

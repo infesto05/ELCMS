@@ -1,21 +1,24 @@
-"""Administrator Blueprint (Phase 6).
+"""Administrator Blueprint (Phases 6–10).
 
-Dashboard, employee management, course management, assessment configuration
-and training assignment. Every route is protected by @admin_required.
+Dashboard, employee management, course management, assessment configuration,
+training assignment, results, certifications, compliance, and analytics.
+Every route is protected by @admin_required.
 All SQL is parameterized. The only SQL assembled from strings uses fixed
 fragments written in this file, never user input.
 """
 import re
 import sqlite3
-from datetime import date
+from datetime import date, datetime, timezone
 
 from flask import (Blueprint, abort, flash, g, redirect, render_template,
                    request, url_for)
 from werkzeug.security import generate_password_hash
 
 import database
-from utils.decorators import admin_required
+from services import analytics as analytics_service
 from services import certification as certification_service
+from services import compliance as compliance_service
+from utils.decorators import admin_required
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -57,7 +60,7 @@ def _parse_deadline(raw):
         deadline = date.fromisoformat(raw)
     except ValueError:
         return None, "Enter a valid date (YYYY-MM-DD)."
-    if deadline < date.today():
+    if deadline < datetime.now(timezone.utc).date():
         return None, "The deadline cannot be in the past."
     return deadline.isoformat(), None
 
@@ -65,11 +68,12 @@ def _parse_deadline(raw):
 # ---------------------------------------------------------------------------
 # Dashboard
 # ---------------------------------------------------------------------------
-# Shared by the dashboard and the assignments page. First "?" = today's date.
+# Shared by the dashboard and the assignments page. First "?" = today's UTC date.
 ASSIGNMENT_SELECT = (
     "SELECT e.id, u.name AS employee_name, u.department, "
     "c.title AS course_title, c.category, e.assigned_at, e.due_date, e.status, "
-    "(e.status != 'completed' AND e.due_date IS NOT NULL AND e.due_date < ?) "
+    "(e.completed_at IS NULL AND e.status != 'completed' "
+    "AND e.due_date IS NOT NULL AND e.due_date < ?) "
     "AS overdue "
     "FROM enrollments e JOIN users u ON u.id = e.user_id "
     "JOIN courses c ON c.id = e.course_id"
@@ -98,9 +102,15 @@ def dashboard():
     }
     recent = db.execute(
         ASSIGNMENT_SELECT + " ORDER BY e.assigned_at DESC, e.id DESC LIMIT 5",
-        (date.today().isoformat(),),
+        (datetime.now(timezone.utc).date().isoformat(),),
     ).fetchall()
-    return render_template("admin/dashboard.html", stats=stats, recent=recent)
+    return render_template(
+        "admin/dashboard.html",
+        stats=stats,
+        recent=recent,
+        alerts=compliance_service.get_admin_alert_overview(db),
+        compliance=compliance_service.get_organization_compliance(db),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -499,7 +509,6 @@ def course_edit(course_id):
     return redirect(url_for("admin.course_detail", course_id=course_id))
 
 
-
 # ---------------------------------------------------------------------------
 # Assessments and questions
 # ---------------------------------------------------------------------------
@@ -810,7 +819,7 @@ def assessment_question_delete(question_id):
 # ---------------------------------------------------------------------------
 def _render_assignments(status=200, values=None, errors=None):
     db = database.get_db()
-    today = date.today().isoformat()
+    today = datetime.now(timezone.utc).date().isoformat()
     f_employee = request.args.get("employee", type=int)
     f_course = request.args.get("course", type=int)
     f_status = request.args.get("status", "")
@@ -827,8 +836,8 @@ def _render_assignments(status=200, values=None, errors=None):
         where.append("e.status = ?")
         params.append(f_status)
     elif f_status == "overdue":
-        where.append("(e.status != 'completed' AND e.due_date IS NOT NULL "
-                     "AND e.due_date < ?)")
+        where.append("(e.completed_at IS NULL AND e.status != 'completed' "
+                     "AND e.due_date IS NOT NULL AND e.due_date < ?)")
         params.append(today)
     sql = ASSIGNMENT_SELECT
     if where:
@@ -896,7 +905,8 @@ def assignments():
     flash("Training assigned.", "success")
     return redirect(url_for("admin.assignments"))
 
-    # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
 # Assessment Results (Phase 8 — read-only)
 # ---------------------------------------------------------------------------
 @bp.route("/results")
@@ -953,7 +963,8 @@ def results():
         filters={"employee": f_employee, "course": f_course, "outcome": f_outcome},
     )
 
-    # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
 # Certifications (Phase 9 — read-only)
 # ---------------------------------------------------------------------------
 CERT_STATUSES = ("valid", "non_expiring", "expiring_soon", "expired")
@@ -1047,3 +1058,52 @@ def certificate_detail(certificate_id):
         "admin/certificate_detail.html",
         cert=_enrich_certificate(row),
     )
+
+
+# ---------------------------------------------------------------------------
+# Compliance & Performance Analytics (Phase 10)
+# ---------------------------------------------------------------------------
+@bp.route("/compliance")
+@admin_required
+def compliance():
+    db = database.get_db()
+    f_employee = request.args.get("employee", type=int)
+    f_department = request.args.get("department", "").strip()
+    f_status = request.args.get("status", "").strip()
+
+    org = compliance_service.get_organization_compliance(db)
+    all_employees = org["employees"]
+
+    departments = sorted(
+        {e["department"] for e in all_employees if e["department"]},
+        key=str.lower,
+    )
+
+    rows = [
+        emp
+        for emp in all_employees
+        if (not f_employee or emp["id"] == f_employee)
+        and (not f_department or (emp["department"] or "") == f_department)
+        and (f_status not in compliance_service.COMPLIANCE_PRECEDENCE or emp["overall_status"] == f_status)
+    ]
+
+    return render_template(
+        "admin/compliance.html",
+        org=org,
+        rows=rows,
+        employee_options=all_employees,
+        departments=departments,
+        filters={
+            "employee": f_employee,
+            "department": f_department,
+            "status": f_status,
+        },
+    )
+
+
+@bp.route("/analytics")
+@admin_required
+def analytics():
+    db = database.get_db()
+    data = analytics_service.get_organization_analytics(db)
+    return render_template("admin/analytics.html", data=data)

@@ -282,6 +282,32 @@ textarea.form-control { min-height: 8rem; resize: vertical; }
   color: #075985;
 }
 
+/* Phase 10: Compliance & governance status tags */
+.tag-compliant {
+  background: #e0f4e8;
+  color: #14532d;
+}
+
+.tag-at_risk {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.tag-pending {
+  background: #fff3d6;
+  color: #7a5200;
+}
+
+.tag-non_compliant {
+  background: #fde8e8;
+  color: #9b1c1c;
+}
+
+.tag-not_applicable {
+  background: #eef1f6;
+  color: #44546f;
+}
+
 .certificate-sheet {
   padding: 1.5rem;
   background: #ffffff;

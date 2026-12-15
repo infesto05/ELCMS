@@ -15,5 +15,25 @@
 
 {% include "_certificate_card.html" %}
 
+<section class="card no-print" aria-label="Certificate renewal">
+  <h2 class="section-title">Certificate Renewal</h2>
+  {% if cert.can_renew %}
+    <p>{{ cert.renew_reason or "This certificate is eligible for renewal." }}</p>
+    <div class="page-actions">
+      <form method="post" action="{{ url_for('employee.renew_certificate', certificate_id=cert.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-primary btn-small">Start Renewal</button>
+      </form>
+    </div>
+  {% elif cert.renewal_in_progress %}
+    <p><span class="tag tag-pending">Renewal in Progress</span> A renewal cycle is currently active for this training.</p>
+    <div class="page-actions">
+      <a class="btn btn-primary btn-small" href="{{ url_for('employee.course_detail', enrollment_id=cert.enrollment_id) }}">Continue Learning</a>
+    </div>
+  {% elif cert.renew_reason %}
+    <p class="hint">{{ cert.renew_reason }}</p>
+  {% endif %}
+</section>
+
 <p class="hint no-print">Tip: Use Print Certificate and choose "Save as PDF" in your browser's print dialog to download a PDF copy.</p>
 {% endblock %}

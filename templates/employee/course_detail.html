@@ -18,7 +18,14 @@
 <section class="card profile-card" aria-label="Course information">
   <dl class="profile-list">
     <div><dt>Category</dt><dd>{{ category_tag(course.category) }}</dd></div>
-    <div><dt>Status</dt><dd>{{ status_tag(course.status, course.overdue) }}</dd></div>
+    <div>
+      <dt>Status</dt>
+      <dd>
+        {{ status_tag(course.status, course.overdue) }}
+        {% if course.renewal_in_progress %}<span class="tag tag-pending">Renewal in Progress</span>{% endif %}
+        {% if course.completed_late %}<span class="tag tag-pending">Completed Late</span>{% endif %}
+      </dd>
+    </div>
     <div><dt>Assigned</dt><dd>{{ course.assigned_at[:10] }}</dd></div>
     <div><dt>Deadline</dt><dd>{{ course.due_date or "No deadline" }}</dd></div>
     <div><dt>Assessment</dt><dd>{% if course.has_assessment %}Required (passing score {{ course.passing_score }}%){% else %}Not required{% endif %}</dd></div>

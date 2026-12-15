@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Reminders{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+  <div>
+    <h1 class="page-title">Renewal &amp; Training Reminders</h1>
+    <p class="page-subtitle">In-application alerts generated dynamically from your current training and certificate status.</p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('employee.certifications') }}">My Certificates</a>
+</div>
+
+{% if reminders %}
+<section class="card">
+  <div class="table-responsive">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Alert</th>
+          <th>Course</th>
+          <th>Date</th>
+          <th>Timing</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in reminders %}
+        <tr>
+          <td>
+            <span class="tag tag-{{ 'overdue' if r.severity == 'danger' else ('expiring_soon' if r.severity == 'warning' else 'pending') }}">
+              {{ r.title }}
+            </span>
+          </td>
+          <td><strong>{{ r.course_title }}</strong></td>
+          <td>{{ r.target_date or "&mdash;"|safe }}</td>
+          <td>
+            {% if r.remaining_days is not none %}
+              {% if r.remaining_days < 0 %}
+                {{ r.remaining_days|abs }} day(s) overdue / expired
+              {% elif r.remaining_days == 0 %}
+                Due / expires today
+              {% else %}
+                {{ r.remaining_days }} day(s) remaining
+              {% endif %}
+            {% else %}
+              Active cycle
+            {% endif %}
+          </td>
+          <td>
+            <div class="page-actions">
+              {% if r.can_start_renewal and r.certificate_id %}
+                <form method="post" action="{{ url_for('employee.renew_certificate', certificate_id=r.certificate_id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-primary btn-small">Start Renewal</button>
+                </form>
+              {% endif %}
+              {% if r.renewal_in_progress %}
+                <a class="btn btn-primary btn-small" href="{{ url_for('employee.course_detail', enrollment_id=r.enrollment_id) }}">Continue Renewal</a>
+              {% elif not r.can_start_renewal %}
+                <a class="btn btn-primary btn-small" href="{{ url_for('employee.course_detail', enrollment_id=r.enrollment_id) }}">Open Course</a>
+              {% endif %}
+              {% if r.certificate_id %}
+                <a class="btn btn-ghost btn-small" href="{{ url_for('employee.certificate_detail', certificate_id=r.certificate_id) }}">View Certificate</a>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% else %}
+<section class="card">
+  <p class="empty-state">You have no expiring certificates, overdue mandatory training, or active renewals right now.</p>
+</section>
+{% endif %}
+{% endblock %}

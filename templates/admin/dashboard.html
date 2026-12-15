@@ -25,7 +25,38 @@
   <div class="card stat-card">
     <span class="stat-value" data-stat="completion_pct">{{ "%.1f"|format(stats.completion_pct) }}%</span>
     <span class="stat-label">Training completion</span>
-        <progress class="meter" max="100" value="{{ stats.completion_pct }}" aria-label="Training completion">{{ '%.1f'|format(stats.completion_pct) }}%</progress>
+    <progress class="meter" max="100" value="{{ stats.completion_pct }}" aria-label="Training completion">{{ '%.1f'|format(stats.completion_pct) }}%</progress>
+  </div>
+</section>
+
+<div class="page-header-row">
+  <h2 class="section-title">Operational Alerts & Compliance</h2>
+  <div class="page-actions">
+    <a class="btn btn-primary btn-small" href="{{ url_for('admin.compliance') }}">Compliance Report</a>
+    <a class="btn btn-ghost btn-small" href="{{ url_for('admin.analytics') }}">Performance Analytics</a>
+  </div>
+</div>
+<section aria-label="Operational alerts and compliance" class="stat-grid">
+  <div class="card stat-card">
+    <span class="stat-value" data-stat="expiring_certificates">{{ alerts.expiring_certificates }}</span>
+    <span class="stat-label">Expiring certificates (30 days)</span>
+  </div>
+  <div class="card stat-card">
+    <span class="stat-value" data-stat="expired_certificates">{{ alerts.expired_certificates }}</span>
+    <span class="stat-label">Expired certificates</span>
+  </div>
+  <div class="card stat-card">
+    <span class="stat-value" data-stat="overdue_mandatory">{{ alerts.overdue_mandatory }}</span>
+    <span class="stat-label">Overdue mandatory training</span>
+  </div>
+  <div class="card stat-card">
+    <span class="stat-value" data-stat="renewals_in_progress">{{ alerts.renewals_in_progress }}</span>
+    <span class="stat-label">Renewals in progress</span>
+  </div>
+  <div class="card stat-card">
+    <span class="stat-value" data-stat="compliance_rate">{{ "%.1f"|format(compliance.compliance_rate) }}%</span>
+    <span class="stat-label">Organizational compliance rate</span>
+    <progress class="meter" max="100" value="{{ compliance.compliance_rate }}" aria-label="Organizational compliance rate">{{ "%.1f"|format(compliance.compliance_rate) }}%</progress>
   </div>
 </section>
 
@@ -38,15 +69,17 @@
   {% endif %}
 </section>
 
-<h2 class="section-title">Coming in later phases</h2>
+<h2 class="section-title">Governance & insights</h2>
 <div class="placeholder-grid">
   <section class="card placeholder-card">
-    <h3>Compliance Status</h3><p>Mandatory training deadlines and certificate validity.</p>
-    <span class="soon-badge">Coming soon</span>
+    <h3>Compliance Status</h3>
+    <p>Mandatory training deadlines, certificate validity, and department compliance.</p>
+    <a class="btn btn-primary btn-small" href="{{ url_for('admin.compliance') }}">Open Compliance</a>
   </section>
   <section class="card placeholder-card">
-    <h3>Performance Analytics</h3><p>Charts calculated from real assessment records.</p>
-    <span class="soon-badge">Coming soon</span>
+    <h3>Performance Analytics</h3>
+    <p>Score distributions, pass rates, and completion metrics across courses.</p>
+    <a class="btn btn-ghost btn-small" href="{{ url_for('admin.analytics') }}">Open Analytics</a>
   </section>
 </div>
 {% endblock %}

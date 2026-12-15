@@ -34,15 +34,16 @@ CREATE TABLE IF NOT EXISTS courses (
 );
 
 CREATE TABLE IF NOT EXISTS enrollments (
-    id           INTEGER PRIMARY KEY,
-    user_id      INTEGER NOT NULL REFERENCES users (id),
-    course_id    INTEGER NOT NULL REFERENCES courses (id),
-    assigned_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    due_date     DATE,
-    status       TEXT NOT NULL DEFAULT 'not_started'
-                      CHECK (status IN ('not_started', 'in_progress',
-                                        'learning_completed', 'completed')),
-    completed_at DATETIME,
+    id                 INTEGER PRIMARY KEY,
+    user_id            INTEGER NOT NULL REFERENCES users (id),
+    course_id          INTEGER NOT NULL REFERENCES courses (id),
+    assigned_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    due_date           DATE,
+    status             TEXT NOT NULL DEFAULT 'not_started'
+                            CHECK (status IN ('not_started', 'in_progress',
+                                              'learning_completed', 'completed')),
+    completed_at       DATETIME,
+    renewal_started_at DATETIME DEFAULT NULL,
     UNIQUE (user_id, course_id)
 );
 

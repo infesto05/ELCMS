@@ -41,7 +41,7 @@
             {% if c.remaining_days is not none %}
               {{ c.remaining_days }} days
             {% else %}
-              &mdash;
+              —
             {% endif %}
           </td>
           <td>
@@ -54,9 +54,22 @@
             {% else %}
               <span class="tag tag-overdue">Expired</span>
             {% endif %}
+            {% if c.renewal_in_progress %}
+              <span class="tag tag-pending">Renewal in Progress</span>
+            {% endif %}
           </td>
           <td>
-            <a class="btn btn-primary btn-small" href="{{ url_for('employee.certificate_detail', certificate_id=c.id) }}">View Certificate</a>
+            <div class="page-actions">
+              <a class="btn {{ 'btn-ghost' if (c.can_renew or c.renewal_in_progress) else 'btn-primary' }} btn-small" href="{{ url_for('employee.certificate_detail', certificate_id=c.id) }}">View Certificate</a>
+              {% if c.can_renew %}
+                <form method="post" action="{{ url_for('employee.renew_certificate', certificate_id=c.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-primary btn-small">Start Renewal</button>
+                </form>
+              {% elif c.renewal_in_progress %}
+                <a class="btn btn-primary btn-small" href="{{ url_for('employee.course_detail', enrollment_id=c.enrollment_id) }}">Continue Learning</a>
+              {% endif %}
+            </div>
           </td>
         </tr>
         {% endfor %}
