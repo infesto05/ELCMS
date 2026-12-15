@@ -1,5 +1,7 @@
 # Development Log
 
+Historical entries describe the state at the end of each phase, not the current feature set. See PROJECT_SPEC.md for current rules.
+
 ## Phase 4: Project initialization and database setup  (COMPLETE, verified)
 
 **Created:** project folders and package files; `app.py`; `database.py`;
@@ -18,7 +20,7 @@ CHECK constraints and indexes; idempotent seed.
 enrollment were added to `seed.py` and seeded. First run: users 1,
 enrollments 1; second run: all zeros.
 
-**Current local database counts:**
+**Local database counts at this phase:**
 users 5, courses 4, enrollments 11, assessments 4, questions 20,
 results 0, certifications 0.
 (A fresh seed from the current seed.py also gives 5 users and 11 enrollments,
@@ -67,7 +69,7 @@ login returns 401 (invalid) or 400 (empty).
 - No post-login "next" redirect (avoids open-redirect risk).
 - Demo credentials are for local use only.
 
-**Verification status:** **Verification status:** VERIFIED on Windows. 25/25 unittest tests pass
+**Verification status:** VERIFIED on Windows. 25/25 unittest tests pass
 (temporary database, CSRF enabled). curl checks passed (unauthenticated
 redirects, /health, missing CSRF token rejected with 400). Browser checks
 passed (admin/employee login, 403 page, logout, Back button, generic login
@@ -187,7 +189,7 @@ defect found.
 - Employee templates import tag macros from admin/_macros.html.
 - Learning content is plain text only.
 
-Phase 8 — Assessment Module and Automatic Grading:
+## Phase 8 — Assessment Module and Automatic Grading
 
 Routes added: GET /employee/assessments, GET/POST /employee/assessment/<int:enrollment_id>, GET /employee/results, GET /employee/results/<int:result_id>, and GET /admin/results.
 
@@ -197,9 +199,9 @@ Locking refinement: administrator assessment settings and questions lock under B
 
 Known limitations / MVP decisions: unlimited retries on failed attempts before passing; certificates are not issued until Phase 9 ("Assessment passed — certificate issuance pending" displayed for certificate-enabled courses); renewal cycle re-attempts deferred to Phase 10.
 
-Record actual test count (127/127 passing) once executed locally.
+Verification: 127/127 tests passed. Emma completed the Workplace Safety assessment with 5/5 correct answers (100%).
 
-Append Phase 9 — Certificate Issuance and Tracking:
+## Phase 9 — Certificate Issuance and Tracking
 
 Added services/certification.py with 8-point relational eligibility verification, ELCMS-<UUID4> code generation, UTC date calculation (issued_date = UTC completion/attempt date, expiry_date = issued_date + validity_days or NULL), and shared status calculation (non_expiring, expired, expiring_soon 0–30 days inclusive, valid >30 days).
 
@@ -211,7 +213,7 @@ Added employee routes (GET /employee/certifications, GET /employee/certification
 
 Known limitations: renewal cycles (renewal_started_at), renewal reminders, and compliance analytics are deferred to Phase 10.
 
-Record actual test suite count (153/153 passing: 25 auth + 35 admin + 37 employee + 30 assessment + 26 certification) and Emma's backfilled certificate verification after local execution.
+Verification: 153/153 tests passed (25 auth + 35 admin + 37 employee + 30 assessment + 26 certification). The local database contained one certificate for Emma's completed enrollment.
 
 ## Phase 10 — Renewal Reminders, Compliance Management and Performance Analytics
 
@@ -243,4 +245,44 @@ Record actual test suite count (153/153 passing: 25 auth + 35 admin + 37 employe
   - Backed up primary database to `instance/elcms_before_phase10.db` before migrating.
   - Executed `flask --app app migrate-db` twice: Run 1 added `renewal_started_at`; Run 2 skipped idempotently.
   - Primary counts preserved: `users=6`, `courses=5`, `enrollments=12`, `assessments=5`, `questions=25`, `results=1`, `certifications=1`.
-  - Preserved Emma Wilson's Enrollment 12 (`status='completed'`, `completed_at='
+  - The original uploaded log ended mid-entry; the incomplete sentence has been removed rather than reconstructed as a quotation.
+- Regression suite: 203/203 tests passed. Phase 10 implementation commit `132d4d8`; documentation commit `47f691e`.
+
+## Phase 11 — Final refinements and submission preparation
+
+### 11.1 Code corrections
+- Corrected UTC attempt timestamp overflow using timedelta microsecond arithmetic.
+- Corrected active renewal reminder severity according to certificate status.
+- Commit `3da0268` includes assessment, compliance and employee route changes.
+
+### 11.2 Regression tests
+- Added tests for timestamp rollover into the next year and active renewal reminder severity.
+- Commit `a02b4df`: 42 insertions in tests/test_renewal.py. Full suite: 205 tests passed in 83.473 seconds.
+
+### 11.3 Production configuration
+- Added DATABASE_PATH override, production mode, Secure session cookies, schema-aware health checks and interactive create-admin CLI.
+- Added Waitress dependency and production demo-seeding restriction.
+- Isolated production database initialization, migration, administrator creation, password hash format, secure cookie configuration, debug configuration and health endpoint checks passed. Demo seeding was intentionally rejected; temporary database was deleted and environment restored.
+- Waitress 3.0.2 startup confirmed on loopback. Manual browser login through Waitress is not established by the supplied terminal output. Public HTTPS deployment has not been verified.
+- Final regression: 205 tests in 87.360 seconds, OK; zero failures/errors. Commit `fa09074`, four files changed, 99 insertions and 6 deletions; working tree clean at that commit.
+
+### 11.4 Documentation
+- README, architecture, specification and development history consolidated for submission review. Documentation commit and GitHub publication remain pending.
+
+## Cumulative regression results
+
+| Phase | Passing tests |
+|---|---:|
+| 5 | 25 |
+| 6 | 60 |
+| 7 | 97 |
+| 8 | 127 |
+| 9 | 153 |
+| 10 | 203 |
+| 11 | 205 |
+
+Final suite breakdown: authentication 25, administration 35, employee learning 37, assessment 30, certification 26, renewal 25, compliance 15, analytics 12.
+
+## Remaining limitations and submission tasks
+
+No login rate limiting, account deactivation, email/SMS reminders or server-generated PDF files. CDN dependencies and SQLite concurrency limits remain. Public deployment requires HTTPS, persistent storage, backups and further security review. GitHub publishing, submission verification and interview preparation are pending.

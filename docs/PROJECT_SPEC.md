@@ -10,7 +10,7 @@ One web application with administrator and employee interfaces.
 
 ## Approved stack
 Python Flask; SQLite via built-in sqlite3; HTML5/CSS3/JavaScript; Bootstrap 5;
-Jinja2; Chart.js; Werkzeug password hashing; Flask-WTF CSRF; Git; Windows +
+Jinja2; Chart.js; Werkzeug password hashing; Flask-WTF CSRF; Waitress; Git; Windows +
 VS Code. No React, Node.js, MongoDB, SQLAlchemy, AI/ML, Docker or extra
 frameworks without explicit approval.
 
@@ -41,7 +41,7 @@ Foreign keys are enforced on every connection (`PRAGMA foreign_keys = ON`).
 - Preserve all attempt history.
 - Certificates only for eligible successful completions; no duplicate
   certificates or repeated successful submissions.
-- Default renewable validity 365 days (configurable). NULL expiry = non-expiring.
+- Renewable validity is configurable (365 days is the standard demo value). NULL expiry = non-expiring.
 - Expiry status is calculated dynamically: days remaining < 0 expired;
   0 to 30 inclusive expiring soon; > 30 valid.
 - Renewal reminders are shown in-app. Renewal = complete training and pass the
@@ -58,7 +58,7 @@ SQL; CSRF on state-changing forms; server-side validation; environment-based
 secret; correct answers never exposed in employee HTML; no secrets, venvs or
 databases in Git.
 
-## Decisions made in Phase 4 (schema details not fixed by the spec)
+## Database constraints
 - `users.email` uses COLLATE NOCASE so uniqueness ignores letter case.
 - `courses.created_by` is NOT NULL.
 - `validity_days` must be NULL when `certificate_enabled = 0`; range 1 to 3650.
@@ -66,93 +66,22 @@ databases in Git.
   `results.total_questions` > 0; `correct_answers <= total_questions`.
 - No ON DELETE CASCADE anywhere: deleting referenced rows is blocked.
 
-## Finalized decisions (approved after Phase 5 architecture review)
-1. Renewal: reopen the existing enrollment; keep historical results and
-   certificates. PLANNED (not implemented): nullable `enrollments.renewal_started_at
-   DATETIME`, added by a non-destructive migration in the renewal phase, marks
-   the current renewal cycle. No duplicate active renewals. Renewal is open for
-   renewable certificates expiring within 30 days or already expired.
-2. Learning must be re-completed before the assessment in every renewal cycle.
-3. Compliance states: compliant, pending, at_risk, non_compliant, not_applicable.
-   - compliant: all assigned mandatory requirements satisfied.
-   - pending: mandatory training incomplete but within deadline or no deadline.
-   - at_risk: required certificate valid but expires within 30 days.
-   - non_compliant: mandatory deadline missed, or required certificate expired.
-   - not_applicable: no mandatory courses assigned.
-   Precedence across courses: non_compliant > at_risk > pending > compliant.
-   An existing valid certificate keeps satisfying its requirement during renewal.
-4. A mandatory course with certificate_enabled = 0 is satisfied by successful
-   training completion.
-5. Certificate eligibility: employee owns the enrollment; learning completed;
-   assessment belongs to the enrolled course; result passing; certification
-   enabled; no certificate yet for the current completion/renewal cycle.
-   Result, enrollment update and certificate are stored in one transaction.
-6. A course without an assessment may go straight to completed after learning
-   only if certification is disabled. A certificate-enabled course needs an
-   assessment with at least one valid MCQ before employees can use the
-   certification workflow.
+## Learning and assessment workflow
+- Administrators create and edit employee accounts, modules and MCQs, and assign ready courses with optional deadlines. Duplicate assignments are rejected. New deadlines cannot be in the past.
+- A course is assignable if it has an assessment with at least one question, or has no assessment and certification is disabled.
+- Course content, category and certificate settings lock once any enrollment leaves `not_started` or any result exists. Title and description remain editable.
+- Assessment settings and questions lock once an enrollment reaches `learning_completed` or `completed`, or any result exists. New assessments cannot be added to courses with existing enrollments; the final question cannot be deleted while enrollments exist.
+- Employee routes use enrollment IDs and enforce ownership. Start moves `not_started` to `in_progress`. Completion moves to `learning_completed` if a ready assessment exists, otherwise directly to `completed` only when no assessment exists and certification is disabled.
+- Milestones 0/50/75/100 represent workflow stages. Failed attempts may be retried without a fixed limit. Successful submissions cannot be duplicated within a cycle.
+- All answers are validated and graded on the server. Passing uses exact integer arithmetic, not rounded display scores. A passing result, enrollment completion and eligible certificate issuance are atomic.
+- Certificates use unique ELCMS UUID-based codes and unique result references. Historical backfill is explicit and idempotent; active renewals are skipped. Browser Print / Save as PDF is supported, not server-generated PDF files.
 
-## Phase 6 implementation details
-- Course content, category and certificate settings lock once any assessment
-  result or any completed enrollment exists for the course.
-- Assessments/questions lock once any result exists. New assessments cannot be
-  added to a course that already has enrollments. The final question cannot be
-  removed while the course has enrollments.
-- Assignable = (no assessment AND certificate disabled) OR (assessment with
-  at least one question).
-- Enabling certificates on a course that already has assignments but no
-  assessment questions is refused (it would be an unfixable dead end).
+## Date and history conventions
+- Deadline and expiry comparisons use UTC calendar dates; due today is not overdue. Timestamps are UTC, with microsecond precision for renewal boundaries and assessment attempts where needed.
+- Initial completion dates and assignment deadlines are preserved during renewal. Late completion is a historical indicator, not a separate compliance state; completing late restores current compliance if all other requirements are satisfied.
+- Attempt filtering is current-cycle scoped while a renewal marker exists and enrollment-wide otherwise. Active renewal reminders are danger for expired certificates, warning for expiring-soon certificates and info otherwise.
 
-  ## Late completion and compliance (finalized after Phase 6 review)
-1. A mandatory course completed after its deadline restores CURRENT compliance
-   if all other requirements hold (including a valid certificate where required).
-2. Current compliance and historical deadline performance are separate.
-3. On-time vs late uses the ORIGINAL due_date and the FIRST completed_at.
-4. "Completed late" is a historical indicator, never a sixth compliance state.
-5. The original completed_at is preserved across renewal cycles; renewal
-   history comes from results and certifications.
-6. An expired required certificate makes the employee non_compliant until
-   successful renewal.
-
-## Scheduled refinements
-- Phase 7 (done): course content/category/certificate settings lock once any
-  assigned employee has left not_started, or any result exists.
-- Phase 8: assessment settings and questions lock once any employee reaches
-  learning_completed, or an attempt exists.
-- Phase 10: overdue logic must not flag an enrollment reopened for renewal.
-
-## Date convention (defined in Phase 7)
-- assigned_at, completed_at and attempted_at are stored in UTC
-  (SQLite CURRENT_TIMESTAMP, format YYYY-MM-DD HH:MM:SS).
-- due_date is a plain calendar date entered by the administrator. Overdue
-  checks compare it with the server's LOCAL date (date.today()). Due today is
-  not overdue.
-- Historical late-completion reporting (a later phase) must convert the UTC
-  completed_at to a local date before comparing with due_date:
-      from datetime import datetime, timezone
-      def completed_local_date(stamp):
-          utc = datetime.strptime(stamp, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
-          return utc.astimezone().date()          # server local timezone
-      late = completed_local_date(e["completed_at"]) > date.fromisoformat(e["due_date"])
-  Completion on the due date counts as on time.
-
-## Phase 7 implementation details
-- Employee routes use the ENROLLMENT id and always filter by the signed-in user.
-- Transitions: not_started -> in_progress (start); in_progress ->
-  learning_completed (course has an assessment with questions); in_progress ->
-  completed (no assessment, certificate disabled; sets completed_at only if
-  NULL). Certificate-enabled courses without a ready assessment cannot be
-  completed. Nothing moves backwards.
-- Workflow milestone percentages: 0 / 50 / 75 / 100. They are workflow stages,
-  not reading progress.
-- Course protected fields lock when any enrollment is beyond not_started or any
-  result exists. Title and description stay editable.
-
-  Phase 8 functional requirements under Employee Assessment & Results and Administrator Assessment Locking & Results, documenting unlimited failed retries as an MVP rule and server-only grading without exposing correct_option.
-
-  Document Phase 9 certificate issuance rules, expiry/status thresholds, idempotent historical backfill CLI command, and browser print-to-PDF behavior.
-
-  ## Phase 10 Specifications — Renewal Lifecycle, Compliance & Analytics
+## Renewal lifecycle, compliance and analytics
 
 ### Schema Extension
 - `enrollments.renewal_started_at DATETIME DEFAULT NULL`: tracks the UTC start timestamp of an active renewal cycle; cleared (`NULL`) upon passing the renewal assessment and issuing the renewed certificate.
@@ -176,3 +105,8 @@ databases in Git.
 - **Attempt Pass Rate:** `passing_attempts / total_assessment_attempts * 100`
 - **Average Attempt Score:** `AVG(score)` across all recorded attempts
 - **Certificate Distribution:** computed from the latest certificate per enrollment (`valid`, `non_expiring`, `expiring_soon`, `expired`), reported alongside total historical certificates issued.
+## Configuration and MVP boundaries
+- `SECRET_KEY` is required; `DATABASE_PATH` can override the default database. `ELCMS_ENV=production` forces Secure cookies and blocks demo seeding. Administrator provisioning uses an interactive CLI and hashed passwords (12–128 characters). Production must use a separate database and private credentials.
+- Waitress is supported; public HTTPS deployment, proxy configuration, backups and operational security controls remain deployment tasks.
+- In scope: two roles, text learning, MCQ assessment, certificates, in-app reminders, compliance and descriptive analytics. Out of scope: email/SMS, AI recommendations, video hosting, SSO, account deactivation/deletion, configurable certificate design, and enterprise-scale database infrastructure.
+- Latest reported regression: 205/205 tests passed. See DEVELOPMENT_LOG.md for evidence and limitations.
