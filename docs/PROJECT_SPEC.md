@@ -151,3 +151,28 @@ databases in Git.
   Phase 8 functional requirements under Employee Assessment & Results and Administrator Assessment Locking & Results, documenting unlimited failed retries as an MVP rule and server-only grading without exposing correct_option.
 
   Document Phase 9 certificate issuance rules, expiry/status thresholds, idempotent historical backfill CLI command, and browser print-to-PDF behavior.
+
+  ## Phase 10 Specifications — Renewal Lifecycle, Compliance & Analytics
+
+### Schema Extension
+- `enrollments.renewal_started_at DATETIME DEFAULT NULL`: tracks the UTC start timestamp of an active renewal cycle; cleared (`NULL`) upon passing the renewal assessment and issuing the renewed certificate.
+
+### Renewal Rules (`POST /employee/renew/<int:certificate_id>`)
+- Eligible only when the certificate belongs to the authenticated employee, is the latest certificate for that enrollment, has a non-NULL `expiry_date` within `<= 30` days of expiry (or already expired), belongs to a `certificate_enabled` course with `status = 'completed'`, and has `renewal_started_at IS NULL`.
+- Reopening resets `status` to `'not_started'` and sets `renewal_started_at` inside `BEGIN IMMEDIATE` without mutating `assigned_at`, `due_date`, `completed_at`, historical `results`, or historical `certifications`.
+- Assessment passing uses exact integer evaluation (`correct_answers * 100 >= passing_score * total_questions`) and isolates current-cycle results via `attempted_at > renewal_started_at`.
+
+### Compliance & Overdue Rules (`category = 'compliance'` only)
+- **Enrollment Statuses:**
+  - `COMPLIANT`: completed certificate-disabled mandatory course, OR certificate-enabled mandatory course with a non-expiring or `> 30` days remaining latest certificate.
+  - `AT_RISK`: latest required certificate is valid with `0–30` days remaining (including during an active renewal while the certificate has not yet expired).
+  - `NON_COMPLIANT`: uncompleted initial mandatory training past `due_date`, OR latest required certificate expired (`remaining_days < 0`), OR completed certificate-enabled course missing a valid certificate.
+  - `PENDING`: uncompleted initial mandatory training with no deadline or `due_date >= today` (UTC).
+- **Employee Precedence:** `NON_COMPLIANT > AT_RISK > PENDING > COMPLIANT`; employees with zero mandatory assignments are `NOT_APPLICABLE` and excluded from the organizational compliance rate denominator (`compliant / applicable_employees * 100`).
+- **Overdue vs. Completed Late:** An enrollment is overdue only when `completed_at IS NULL AND status != 'completed' AND due_date < UTC_TODAY`. Historical late initial completions (`DATE(completed_at) > due_date`) are reported separately as `Completed Late`.
+
+### Analytics Formulas (`GET /admin/analytics`)
+- **Training Completion Rate:** `current_completed_enrollments / total_enrollments * 100`
+- **Attempt Pass Rate:** `passing_attempts / total_assessment_attempts * 100`
+- **Average Attempt Score:** `AVG(score)` across all recorded attempts
+- **Certificate Distribution:** computed from the latest certificate per enrollment (`valid`, `non_expiring`, `expiring_soon`, `expired`), reported alongside total historical certificates issued.

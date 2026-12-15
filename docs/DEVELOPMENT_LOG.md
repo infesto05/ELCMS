@@ -212,3 +212,35 @@ Added employee routes (GET /employee/certifications, GET /employee/certification
 Known limitations: renewal cycles (renewal_started_at), renewal reminders, and compliance analytics are deferred to Phase 10.
 
 Record actual test suite count (153/153 passing: 25 auth + 35 admin + 37 employee + 30 assessment + 26 certification) and Emma's backfilled certificate verification after local execution.
+
+## Phase 10 — Renewal Reminders, Compliance Management and Performance Analytics
+
+**Status:** Completed and verified (`132d4d8 — Phase 10 : done`)
+
+### Summary of Implementation
+- **Non-Destructive Database Migration (`schema.sql`, `database.py`):**
+  - Added nullable column `renewal_started_at DATETIME DEFAULT NULL` to `enrollments` to isolate active renewal cycles without deleting historical `results` or `certifications`.
+  - Added explicit idempotent CLI command `flask --app app migrate-db` using `PRAGMA table_info(enrollments)` and transactional `ALTER TABLE`.
+- **Certificate Renewal Lifecycle (`services/renewal.py`, `routes/employee.py`):**
+  - Implemented `POST /employee/renew/<int:certificate_id>` protected by `@employee_required`, ownership checks, and CSRF tokens.
+  - Eligibility requires: owned by employee, latest certificate for the enrollment, non-NULL `expiry_date`, `<= 30` days remaining (including expired), `certificate_enabled = 1`, `status = 'completed'`, and `renewal_started_at IS NULL`.
+  - Runs inside `BEGIN IMMEDIATE`: transitions `status` to `'not_started'`, records microsecond-precision UTC `renewal_started_at`, and preserves `assigned_at`, `due_date`, `completed_at`, and all historical results and certificates.
+- **Cycle-Aware Assessment & Certification (`services/assessment.py`, `services/certification.py`):**
+  - Scoped assessment eligibility and duplicate-pass prevention to the current cycle (`attempted_at > renewal_started_at` when renewing; entire enrollment when `renewal_started_at IS NULL`), resolving same-second UTC timestamp edge cases.
+  - Updated passing threshold check to exact integer arithmetic (`correct_answers * 100 >= passing_score * total_questions`) while retaining percentage score storage and display.
+  - Atomic passing transaction inserts the passing result, issues a new unique `ELCMS-<UUID4>` certificate (when `certificate_enabled = 1`), preserves original `completed_at` via `COALESCE`, and clears `renewal_started_at = NULL`.
+  - Updated `backfill-certificates` to skip incomplete renewal cycles (`renewal_started_at IS NOT NULL`) and already-certified cycles.
+- **Dynamic Reminders & Overdue Correction (`services/compliance.py`, `routes/employee.py`, `routes/admin.py`):**
+  - Implemented `GET /employee/reminders` to dynamically compute in-application alerts (expired certificates, certificates expiring within 30 days, overdue mandatory training, upcoming mandatory deadlines within 30 days, and active renewals) from the latest certificate per enrollment without a separate notifications table.
+  - Updated overdue calculations (`completed_at IS NULL AND status != 'completed' AND due_date < today`) so reopened renewals are never falsely flagged overdue against previously satisfied deadlines, while preserving `Completed Late` (`DATE(completed_at) > due_date`) separately.
+- **Compliance & Performance Analytics (`services/compliance.py`, `services/analytics.py`, `routes/admin.py`):**
+  - Implemented `GET /admin/compliance` with dynamic mandatory (`category = 'compliance'`) classification (`COMPLIANT`, `AT_RISK`, `PENDING`, `NON_COMPLIANT`, `NOT_APPLICABLE`), employee-level precedence (`NON_COMPLIANT > AT_RISK > PENDING > COMPLIANT`), filters, per-employee course breakdowns, and organizational compliance rate (`compliant / applicable_employees * 100`, excluding `NOT_APPLICABLE`).
+  - Implemented `GET /admin/analytics` with attempt-based assessment metrics, latest-certificate status distribution, department-wise completion rates, Chart.js visualizations via safe `tojson` serialization, and static fallback tables.
+  - Enhanced `/employee/dashboard` and `/admin/dashboard` with ownership-scoped KPIs, compliance status, renewal counts, and operational alert summaries.
+
+### Verification Results
+- **Database Migration (`instance/elcms.db`):**
+  - Backed up primary database to `instance/elcms_before_phase10.db` before migrating.
+  - Executed `flask --app app migrate-db` twice: Run 1 added `renewal_started_at`; Run 2 skipped idempotently.
+  - Primary counts preserved: `users=6`, `courses=5`, `enrollments=12`, `assessments=5`, `questions=25`, `results=1`, `certifications=1`.
+  - Preserved Emma Wilson's Enrollment 12 (`status='completed'`, `completed_at='
