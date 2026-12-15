@@ -326,6 +326,10 @@ def get_or_create_assessment(db, course_id, course):
 
 def seed():
     app = create_app()
+    if app.config["PRODUCTION"]:
+        raise RuntimeError(
+            "Demo seeding is disabled in production."
+        )
     with app.app_context():
         database.init_db()          # make sure tables exist (non-destructive)
         db = database.get_db()

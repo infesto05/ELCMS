@@ -4,6 +4,7 @@ import sqlite3
 import click
 from flask import current_app, g
 from flask.cli import with_appcontext
+from werkzeug.security import generate_password_hash
 
 
 def get_db():
@@ -79,8 +80,62 @@ def migrate_db_command():
         click.echo("Migration skipped: 'renewal_started_at' already exists.")
 
 
+@click.command("create-admin")
+@click.option("--name", prompt="Administrator name")
+@click.option("--email", prompt="Administrator email")
+@click.password_option()
+@with_appcontext
+def create_admin_command(name, email, password):
+    """Securely provision an administrator account."""
+    name = name.strip()
+    email = email.strip().lower()
+    if not name or len(name) > 100:
+        raise click.ClickException("Invalid name.")
+    if (
+        not email
+        or len(email) > 254
+        or email.count("@") != 1
+        or not all(email.split("@"))
+        or any(c.isspace() for c in email)
+    ):
+        raise click.ClickException("Invalid email.")
+    if not 12 <= len(password) <= 128:
+        raise click.ClickException(
+            "Password must contain 12-128 characters."
+        )
+    db = get_db()
+    try:
+        db.execute(
+            """
+            INSERT INTO users
+                (name, email, password_hash, role, department)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                name,
+                email,
+                generate_password_hash(password),
+                "admin",
+                "Administration",
+            ),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.rollback()
+        raise click.ClickException(
+            "Account already exists or violates database constraints."
+        )
+    except sqlite3.Error:
+        db.rollback()
+        raise click.ClickException(
+            "Database operation failed. Check initialization."
+        )
+    click.echo("Administrator created successfully.")
+
+
 def init_app(app):
     """Register database lifecycle handling and CLI commands with Flask."""
     app.teardown_appcontext(close_db)
     app.cli.add_command(init_db_command)
     app.cli.add_command(migrate_db_command)
+    app.cli.add_command(create_admin_command)

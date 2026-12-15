@@ -20,7 +20,9 @@ def create_app(test_config=None):
     app.config.from_mapping(
         # Secret key comes from the environment, never from source code.
         SECRET_KEY=os.environ.get("SECRET_KEY"),
-        DATABASE=os.path.join(app.instance_path, "elcms.db"),
+        DATABASE=os.environ.get("DATABASE_PATH")
+            or os.path.join(app.instance_path, "elcms.db"),
+        PRODUCTION=os.environ.get("ELCMS_ENV") == "production",
         # --- Session cookie hardening ---
         # HttpOnly: JavaScript cannot read the session cookie.
         SESSION_COOKIE_HTTPONLY=True,
@@ -43,7 +45,16 @@ def create_app(test_config=None):
             "In Windows CMD run: set SECRET_KEY=<your-random-value>"
         )
 
+    if app.config["PRODUCTION"]:
+        app.config["SESSION_COOKIE_SECURE"] = True
+        app.config["DEBUG"] = False
+
     os.makedirs(app.instance_path, exist_ok=True)
+
+    db_directory = os.path.dirname(
+    os.path.abspath(app.config["DATABASE"])
+    )
+    os.makedirs(db_directory, exist_ok=True)
 
     csrf.init_app(app)       # CSRF protection for all state-changing requests
     database.init_app(app)   # DB teardown + `flask init-db` command
@@ -66,7 +77,18 @@ def create_app(test_config=None):
     def health():
         """Report whether the app can reach the database."""
         try:
-            database.get_db().execute("SELECT 1").fetchone()
+            db = database.get_db()
+
+            for table in (
+            "users", "courses", "enrollments",
+            "assessments", "questions", "results",
+            "certifications",
+            ):
+                db.execute(f"SELECT 1 FROM {table} LIMIT 1")
+
+            db.execute(
+                "SELECT renewal_started_at FROM enrollments LIMIT 1"
+            )
         except sqlite3.Error:
             return jsonify(status="error", database="unavailable"), 503
         return jsonify(status="ok", database="connected")
@@ -90,6 +112,17 @@ def create_app(test_config=None):
 
 
 if __name__ == "__main__":
-    # Local development only. Debug mode is opt-in: set FLASK_DEBUG=1
+    app = create_app()
+
+    if app.config["PRODUCTION"]:
+        raise RuntimeError(
+            "Use a production WSGI server instead."
+        )
+
     debug_mode = os.environ.get("FLASK_DEBUG", "0") == "1"
-    create_app().run(host="127.0.0.1", port=5000, debug=debug_mode)
+
+    app.run(
+        host="127.0.0.1",
+        port=5000,
+        debug=debug_mode,
+    )
