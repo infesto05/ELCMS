@@ -607,6 +607,48 @@ class RenewalTestCase(unittest.TestCase):
             reminders = compliance_service.get_employee_reminders(database.get_db(), self.emp_id)
             self.assertEqual(reminders, [])
 
+    def test_24_timestamp_microsecond_overflow(self):
+        from services.assessment import _utc_attempt_timestamp
+
+        result = _utc_attempt_timestamp(
+            "2099-12-31 23:59:59.999999"
+        )
+
+        self.assertEqual(
+            result, "2100-01-01 00:00:00.000000"
+        )
+
+    def test_25_active_renewal_reminder_severity(self):
+        for days, expected in [
+            (-1, "danger"),
+            (10, "warning"),
+            (60, "info"),
+        ]:
+            with self.subTest(days=days):
+                seeded = self.create_completed_certified_enrollment(
+                    expiry_offset_days=days,
+                    title=f"Severity Test {days}",
+                )
+
+                self.sql(
+                    "UPDATE enrollments SET status = 'not_started', "
+                    "renewal_started_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    (seeded["enrollment_id"],),
+                )
+
+                with self.app.app_context():
+                    reminders = compliance_service.get_employee_reminders(
+                        database.get_db(), self.emp_id
+                    )
+
+                reminder = next(
+                    r for r in reminders
+                    if r["enrollment_id"] == seeded["enrollment_id"]
+                    and r["kind"] == "renewal_in_progress"
+                )
+
+                self.assertEqual(reminder["severity"], expected)
+
 
 if __name__ == "__main__":
     unittest.main()
