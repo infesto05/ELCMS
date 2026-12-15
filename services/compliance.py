@@ -379,7 +379,11 @@ def get_employee_reminders(db, user_id, reference_date=None):
             reminders.append(
                 {
                     "kind": "renewal_in_progress",
-                    "severity": "info",
+                    "severity": (
+                        "danger" if cert_status == "expired"
+                        else "warning" if cert_status == "expiring_soon"
+                        else "info"
+                    ),
                     "title": "Renewal in Progress",
                     "course_title": enr["course_title"],
                     "enrollment_id": enr["id"],

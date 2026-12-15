@@ -1,6 +1,6 @@
 """Assessment eligibility, validation, grading, and transactional persistence."""
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import sqlite3
 
 from services import certification as certification_service
@@ -50,21 +50,19 @@ class SubmissionOutcome:
 
 
 def _utc_attempt_timestamp(min_after=None):
-    """Generate a UTC timestamp with microsecond precision strictly > min_after."""
+    """Generate a UTC timestamp strictly after the renewal boundary."""
     now = datetime.now(timezone.utc)
-    if now.microsecond == 0:
-        now = now.replace(microsecond=1)
-    stamp = now.strftime("%Y-%m-%d %H:%M:%S.%f")
-    if min_after and stamp <= min_after:
-        # Ensure same-second/same-microsecond renewal results order strictly after renewal_started_at.
+
+    if min_after:
         base = datetime.fromisoformat(min_after)
+
         if base.tzinfo is None:
             base = base.replace(tzinfo=timezone.utc)
-        bumped = base.replace(microsecond=min(base.microsecond + 1, 999999))
-        stamp = bumped.strftime("%Y-%m-%d %H:%M:%S.%f")
-        if stamp <= min_after:
-            stamp = min_after + "1"
-    return stamp
+
+        if now <= base:
+            now = base + timedelta(microseconds=1)
+
+    return now.strftime("%Y-%m-%d %H:%M:%S.%f")
 
 
 def get_assessment_context(db, user_id, enrollment_id):

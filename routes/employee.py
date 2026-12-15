@@ -11,6 +11,7 @@ Allowed status transitions (enforced by conditional UPDATEs):
     in_progress        -> completed            (Complete, no assessment, no certificate)
     learning_completed -> completed            (Pass assessment)
     completed          -> learning_completed   (Initiate certificate renewal)
+completed          -> not_started          (Initiate eligible certificate renewal)
 """
 import sqlite3
 from datetime import datetime, timezone
